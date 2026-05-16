@@ -112,3 +112,46 @@ The `docx` npm package is browser-compatible and is bundled into `dist/content.j
 - **Groq vs Grok.** Studio Ultimate integrates with **Groq Inc.** (the LPU fast-inference provider at `https://api.groq.com`). It does *not* integrate with **Grok** (xAI's chat model at `https://api.x.ai`). See [src/lib/providers/README.md](./src/lib/providers/README.md) for the full distinction.
 - **API keys are local.** Keys are stored in `chrome.storage.local` (not synced) under `studioAiSettings`, with XOR+base64 obfuscation. They are sent only to the provider endpoint you configured, only when you trigger an AI cleanup. The popup never sees plaintext keys; the content script never sees keys at all.
 - **Manifest V3.** No `eval` or `new Function` is used in any source file. The bundled `setimmediate` polyfill (a transitive dependency of `xml-js` via `docx`) contains a defensive `new Function(string)` branch that is only reachable when `setImmediate` is called with a string; the docx writer never does this. The MV3 CSP enforces this at runtime regardless.
+
+## Configuration
+
+The popup is intentionally compact and only shows live provider status (Ready / Needs key / Needs model / Disabled / Not configured), the default export format toggle (DOCX / Docs / PNG), and an AI cleanup switch. All heavy configuration lives on the dedicated Options page.
+
+To open the Options page:
+
+1. Click the Studio Ultimate icon in the Chrome toolbar.
+2. Click **Open settings** in the popup. (You can also right-click the toolbar icon and choose **Options**, or visit `chrome://extensions`, find Studio Ultimate, and click **Details -> Extension options**.)
+
+### Add a Groq model and key
+
+1. In the Options page, click the **Groq** tab.
+2. Make sure **Enabled** is on.
+3. Click **+ Add model** and type `llama-3.3-70b-versatile`. Optional: add a friendly label.
+4. Click **+ Add API key**, set the label to `main`, and paste your key (it should start with `gsk_...`).
+5. Click **Save** at the bottom of the page.
+6. Reload the Options page (`Ctrl+R`). The key field is now empty and shows the masked form (e.g. `gsk_...mnop`) as a placeholder. The plaintext value is never re-rendered to the DOM.
+7. Click the per-key **Test** button to confirm the key works. The aria-live result area shows either round-trip latency in milliseconds or a clear error string (HTTP 401 / HTTP 429 / network error).
+
+### Add an OpenRouter model and key (optional)
+
+1. Click the **OpenRouter** tab.
+2. Add models such as `openai/gpt-4o-mini`, `anthropic/claude-3-5-haiku`, etc.
+3. Add a key (it should start with `sk-or-...`).
+4. Click **Save**.
+
+### Defaults & Rotation
+
+1. Click the **Defaults & Rotation** tab.
+2. Choose your **Default provider** (OpenRouter or Groq).
+3. Choose your **Default export format** (DOCX is selected by default; Google Docs and PNG are available too).
+4. Toggle **AI cleanup before export** if you want the optional cleanup pass.
+5. Tweak the **Temperature**, **Max output tokens**, **Per-key cooldown after 429**, **Max retries per call**, and **Rotation strategy** (`round_robin` spreads usage; `fail_over` stays on the first key until it errors).
+6. Click **Save**.
+
+### Reset
+
+The **Reset all AI settings** button (bottom of the Options page) clears every saved provider, model, and API key after a confirmation dialog. Use this if you want to start over.
+
+### Reminder
+
+DOCX export, Google Docs export, and PNG export all work without any AI configuration. The Options page is only required if you want the optional AI cleanup pass before DOCX export.

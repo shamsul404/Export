@@ -31,6 +31,11 @@ const entries = [
     entryPoint: resolve(repoRoot, 'src/popup/index.js'),
     outfile: resolve(distDir, 'popup.js'),
   },
+  {
+    name: 'options',
+    entryPoint: resolve(repoRoot, 'src/popup/options.js'),
+    outfile: resolve(distDir, 'options.js'),
+  },
 ];
 
 function makeOptions(entry) {

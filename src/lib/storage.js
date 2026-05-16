@@ -185,9 +185,14 @@ function ensureModelShape(model) {
 }
 
 /**
- * Normalize a key entry. If `value` is plaintext (no _obf flag), obfuscate it.
- * If the entry already came from storage with `value` already obfuscated and
- * marked `_obf:true`, leave it as-is.
+ * Normalize a key entry into the canonical `{id, label, value, _obf:true}`
+ * stored shape.
+ *
+ * If `value` is plaintext (no _obf flag), obfuscate it. If the entry already
+ * came from storage with `value` already obfuscated and marked `_obf:true`,
+ * leave it as-is. If the entry has no `value` field at all, return null so
+ * the caller (mergeProvider) can decide whether to preserve an existing entry
+ * by id.
  */
 function ensureKeyShape(key) {
   if (!isPlainObject(key)) return null;
@@ -199,9 +204,21 @@ function ensureKeyShape(key) {
   return { id, label, value, _obf: true };
 }
 
+/**
+ * Merge a patch onto an existing provider record.
+ *
+ * Special handling for the `keys` array: the options UI shows masked keys
+ * and only sends back the plaintext `value` for keys the user actually
+ * retyped. For unchanged keys it sends `{id, label}` with `value` omitted.
+ * In that case we look up the existing key by id and preserve its
+ * obfuscated value verbatim (including its `_obf:true` flag), only
+ * updating the `label` from the patch. This lets the UI round-trip the
+ * full keys list without forcing the user to retype every value to keep it.
+ */
 function mergeProvider(existing, patch) {
   const base = existing || { enabled: true, models: [], keys: [] };
   const out = { ...base };
+  const existingKeys = Array.isArray(base.keys) ? base.keys : [];
   for (const [k, v] of Object.entries(patch)) {
     if (!ALLOWED_PROVIDER_FIELDS.has(k)) continue;
     if (k === 'models') {
@@ -209,7 +226,26 @@ function mergeProvider(existing, patch) {
       out.models = v.map(ensureModelShape).filter(Boolean);
     } else if (k === 'keys') {
       if (!Array.isArray(v)) continue;
-      out.keys = v.map(ensureKeyShape).filter(Boolean);
+      const merged = [];
+      for (const entry of v) {
+        if (!isPlainObject(entry)) continue;
+        const hasValue = typeof entry.value === 'string' && entry.value.length > 0;
+        if (hasValue) {
+          const shaped = ensureKeyShape(entry);
+          if (shaped) merged.push(shaped);
+          continue;
+        }
+        // No new value supplied. Preserve existing entry by id if we can.
+        if (typeof entry.id === 'string' && entry.id) {
+          const prior = existingKeys.find((e) => e && e.id === entry.id);
+          if (prior && typeof prior.value === 'string' && prior.value) {
+            const label = typeof entry.label === 'string' && entry.label ? entry.label : prior.label;
+            merged.push({ id: prior.id, label, value: prior.value, _obf: true });
+          }
+        }
+        // Otherwise drop this entry (no id, no value).
+      }
+      out.keys = merged;
     } else if (k === 'enabled') {
       out.enabled = Boolean(v);
     }

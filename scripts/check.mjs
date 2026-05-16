@@ -11,7 +11,7 @@ const __dirname = dirname(__filename);
 const repoRoot = resolve(__dirname, '..');
 const distDir = resolve(repoRoot, 'dist');
 
-const bundles = ['background.js', 'content.js', 'popup.js'].map((f) => resolve(distDir, f));
+const bundles = ['background.js', 'content.js', 'popup.js', 'options.js'].map((f) => resolve(distDir, f));
 
 function nodeCheck(file) {
   return new Promise((resolveOuter, rejectOuter) => {
@@ -112,6 +112,11 @@ async function docxWriterSmoke() {
   console.log('[check] docx writer smoke ok');
 }
 
+async function uiSmoke() {
+  await runNodeScript('ui-settings smoke test', resolve(repoRoot, 'src/lib/__smoke__/ui.smoke.mjs'));
+  console.log('[check] ui-settings smoke ok');
+}
+
 async function main() {
   for (const file of bundles) {
     await nodeCheck(file);
@@ -121,6 +126,7 @@ async function main() {
   await docxSmoke();
   await routerSmoke();
   await docxWriterSmoke();
+  await uiSmoke();
   console.log('[check] all checks passed');
 }
 

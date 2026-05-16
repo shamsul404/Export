@@ -39,7 +39,7 @@ async function main() {
   const version = await readManifestVersion();
   const zip = new JSZip();
 
-  const topLevel = ['manifest.json', 'icon.png', 'popup.html', 'html2canvas.min.js'];
+  const topLevel = ['manifest.json', 'icon.png', 'popup.html', 'options.html', 'html2canvas.min.js'];
   for (const name of topLevel) {
     await addFile(zip, resolve(repoRoot, name), name);
   }

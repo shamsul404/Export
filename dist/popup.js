@@ -1,4 +1,34 @@
 (() => {
+  // src/lib/ui-settings.js
+  function debounce(fn, ms) {
+    let timer = null;
+    let lastArgs = null;
+    let lastThis = null;
+    function wrapped(...args) {
+      lastArgs = args;
+      lastThis = this;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        const a = lastArgs;
+        const t = lastThis;
+        lastArgs = null;
+        lastThis = null;
+        fn.apply(t, a);
+      }, ms);
+    }
+    wrapped.cancel = function cancel() {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      lastArgs = null;
+      lastThis = null;
+    };
+    return wrapped;
+  }
+  var HAS_DOM = typeof document !== "undefined" && typeof document.createDocumentFragment === "function";
+
   // src/popup/index.js
   var els = {
     statusDot: document.getElementById("statusDot"),
@@ -16,6 +46,15 @@
     copyRedirectBtn: document.getElementById("copyRedirectBtn"),
     error: document.getElementById("error"),
     versionText: document.getElementById("versionText")
+  };
+  var aiEls = {
+    openSettingsBtn: document.getElementById("openSettingsBtn"),
+    dotOpenrouter: document.getElementById("aiDotOpenrouter"),
+    labelOpenrouter: document.getElementById("aiLabelOpenrouter"),
+    dotGroq: document.getElementById("aiDotGroq"),
+    labelGroq: document.getElementById("aiLabelGroq"),
+    fmtButtons: Array.from(document.querySelectorAll(".seg button[data-format]")),
+    cleanupToggle: document.getElementById("aiCleanupToggle")
   };
   (function setManifestVersionLabel() {
     try {
@@ -199,4 +238,115 @@
       "'": "&#039;"
     })[char]);
   }
+  var aiSettingsCache = null;
+  var saveAiSettingsDebounced = debounce(saveAiSettingsNow, 250);
+  var pendingAiPatch = {};
+  function mergePendingPatch(patch) {
+    for (const [k, v] of Object.entries(patch)) {
+      if (v && typeof v === "object" && !Array.isArray(v)) {
+        pendingAiPatch[k] = { ...pendingAiPatch[k] || {}, ...v };
+      } else {
+        pendingAiPatch[k] = v;
+      }
+    }
+  }
+  async function saveAiSettingsNow() {
+    if (!Object.keys(pendingAiPatch).length) return;
+    const patch = pendingAiPatch;
+    pendingAiPatch = {};
+    try {
+      const response = await sendMessage({ action: "ai_settings_set", patch });
+      if (response && response.success && response.settings) {
+        aiSettingsCache = response.settings;
+        renderAiSection();
+      }
+    } catch (err) {
+      showError(`AI settings save failed: ${err.message || err}`);
+    }
+  }
+  async function loadAiSettings() {
+    try {
+      const response = await sendMessage({ action: "ai_settings_get" });
+      if (response && response.success && response.settings) {
+        aiSettingsCache = response.settings;
+        renderAiSection();
+      }
+    } catch (err) {
+      aiSettingsCache = null;
+      renderAiSection();
+    }
+  }
+  function providerStatus(name) {
+    const settings = aiSettingsCache;
+    if (!settings) return { kind: "gray", label: "Unknown" };
+    const provider = settings.providers && settings.providers[name] || {};
+    const enabled = !!provider.enabled;
+    const hasModel = Array.isArray(provider.models) && provider.models.some((m) => m && m.name);
+    const hasKey = !!(settings.hasAnyKey && settings.hasAnyKey[name]);
+    if (!enabled) return { kind: "gray", label: "Disabled" };
+    if (enabled && hasModel && hasKey) return { kind: "green", label: "Ready" };
+    if (enabled && hasKey && !hasModel) return { kind: "yellow", label: "Needs model" };
+    if (enabled && hasModel && !hasKey) return { kind: "yellow", label: "Needs key" };
+    return { kind: "red", label: "Not configured" };
+  }
+  function setDot(dotEl, kind) {
+    if (!dotEl) return;
+    dotEl.className = `dot ${kind}`;
+  }
+  function renderAiSection() {
+    const orStatus = providerStatus("openrouter");
+    setDot(aiEls.dotOpenrouter, orStatus.kind);
+    if (aiEls.labelOpenrouter) aiEls.labelOpenrouter.textContent = orStatus.label;
+    const gqStatus = providerStatus("groq");
+    setDot(aiEls.dotGroq, gqStatus.kind);
+    if (aiEls.labelGroq) aiEls.labelGroq.textContent = gqStatus.label;
+    const exportFormat = aiSettingsCache && aiSettingsCache.exportFormat || "docx";
+    for (const btn of aiEls.fmtButtons) {
+      const matches = btn.dataset.format === exportFormat;
+      btn.setAttribute("aria-pressed", matches ? "true" : "false");
+    }
+    if (aiEls.cleanupToggle) {
+      const enabled = !!(aiSettingsCache && aiSettingsCache.postProcess && aiSettingsCache.postProcess.enabled);
+      aiEls.cleanupToggle.checked = enabled;
+      aiEls.cleanupToggle.setAttribute("aria-checked", enabled ? "true" : "false");
+    }
+  }
+  function bindAiSection() {
+    if (aiEls.openSettingsBtn) {
+      aiEls.openSettingsBtn.addEventListener("click", () => {
+        try {
+          if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.openOptionsPage) {
+            chrome.runtime.openOptionsPage();
+            return;
+          }
+        } catch (_) {
+        }
+        window.open("options.html", "_blank");
+      });
+    }
+    for (const btn of aiEls.fmtButtons) {
+      btn.addEventListener("click", () => {
+        const value = btn.dataset.format;
+        for (const other of aiEls.fmtButtons) {
+          other.setAttribute("aria-pressed", other === btn ? "true" : "false");
+        }
+        if (aiSettingsCache) aiSettingsCache.exportFormat = value;
+        mergePendingPatch({ exportFormat: value });
+        saveAiSettingsDebounced();
+      });
+    }
+    if (aiEls.cleanupToggle) {
+      aiEls.cleanupToggle.addEventListener("change", () => {
+        const enabled = !!aiEls.cleanupToggle.checked;
+        aiEls.cleanupToggle.setAttribute("aria-checked", enabled ? "true" : "false");
+        if (aiSettingsCache) {
+          aiSettingsCache.postProcess = { ...aiSettingsCache.postProcess || {}, enabled };
+        }
+        mergePendingPatch({ postProcess: { enabled } });
+        saveAiSettingsDebounced();
+      });
+    }
+  }
+  bindAiSection();
+  loadAiSettings();
 })();

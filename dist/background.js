@@ -149,6 +149,7 @@
   function mergeProvider(existing, patch) {
     const base = existing || { enabled: true, models: [], keys: [] };
     const out = { ...base };
+    const existingKeys = Array.isArray(base.keys) ? base.keys : [];
     for (const [k, v] of Object.entries(patch)) {
       if (!ALLOWED_PROVIDER_FIELDS.has(k)) continue;
       if (k === "models") {
@@ -156,7 +157,24 @@
         out.models = v.map(ensureModelShape).filter(Boolean);
       } else if (k === "keys") {
         if (!Array.isArray(v)) continue;
-        out.keys = v.map(ensureKeyShape).filter(Boolean);
+        const merged = [];
+        for (const entry of v) {
+          if (!isPlainObject(entry)) continue;
+          const hasValue = typeof entry.value === "string" && entry.value.length > 0;
+          if (hasValue) {
+            const shaped = ensureKeyShape(entry);
+            if (shaped) merged.push(shaped);
+            continue;
+          }
+          if (typeof entry.id === "string" && entry.id) {
+            const prior = existingKeys.find((e) => e && e.id === entry.id);
+            if (prior && typeof prior.value === "string" && prior.value) {
+              const label = typeof entry.label === "string" && entry.label ? entry.label : prior.label;
+              merged.push({ id: prior.id, label, value: prior.value, _obf: true });
+            }
+          }
+        }
+        out.keys = merged;
       } else if (k === "enabled") {
         out.enabled = Boolean(v);
       }

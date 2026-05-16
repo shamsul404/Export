@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Studio Ultimate Settings</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      color-scheme: dark;
+      --bg: #0f172a;
+      --panel: rgba(255,255,255,.075);
+      --panel-strong: rgba(255,255,255,.11);
+      --text: #f8fafc;
+      --muted: rgba(248,250,252,.66);
+      --line: rgba(255,255,255,.12);
+      --blue: #8ab4f8;
+      --green: #34a853;
+      --red: #f28b82;
+      --yellow: #fbbc04;
+      --gray: rgba(255,255,255,.32);
+    }
+
+    html, body { background: #0b1020; }
+
+    body {
+      max-width: 880px;
+      min-width: 600px;
+      margin: 24px auto;
+      padding: 24px;
+      font-family: Inter, "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      background:
+        radial-gradient(circle at top left, rgba(138,180,248,.20), transparent 36%),
+        linear-gradient(145deg, #0b1020 0%, #111827 46%, #1e1b4b 100%);
+      color: var(--text);
+      min-height: calc(100vh - 48px);
+      border-radius: 18px;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--blue);
+      outline-offset: 2px;
+      border-radius: 6px;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .header img { width: 48px; height: 48px; border-radius: 12px; box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+    .header h1 { font-size: 22px; font-weight: 750; letter-spacing: -.02em; }
+    .header .version { margin-top: 2px; font-size: 12px; color: var(--blue); font-weight: 600; }
+
+    .tabs {
+      display: flex;
+      gap: 6px;
+      padding: 6px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      margin-bottom: 18px;
+    }
+    .tab {
+      flex: 1;
+      background: transparent;
+      color: var(--text);
+      border: 0;
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tab[aria-selected="true"] { background: var(--blue); color: #07111f; }
+    .tab:hover:not([aria-selected="true"]) { background: rgba(255,255,255,.06); }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 14px 40px rgba(0,0,0,.18);
+      backdrop-filter: blur(14px);
+      margin-bottom: 16px;
+    }
+
+    .panel-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .panel-title h2 { font-size: 17px; font-weight: 750; }
+    .panel-title .label { font-size: 12px; color: var(--muted); }
+
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .row.wrap { flex-wrap: wrap; }
+    .row.between { justify-content: space-between; }
+    .col { display: flex; flex-direction: column; gap: 6px; }
+
+    label.field { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+
+    input[type="text"], input[type="password"], textarea, select {
+      width: 100%;
+      background: rgba(0,0,0,.18);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+    }
+    input[type="text"]:focus, input[type="password"]:focus, textarea:focus, select:focus {
+      border-color: var(--blue);
+    }
+    input[type="range"] { width: 100%; accent-color: var(--blue); }
+
+    .btn {
+      border: 0;
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      background: var(--panel-strong);
+      color: var(--text);
+      border: 1px solid var(--line);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn:hover { background: rgba(255,255,255,.14); }
+    .btn.primary { background: var(--blue); color: #07111f; border-color: transparent; }
+    .btn.primary:hover { background: #a4c4f9; }
+    .btn.danger { background: rgba(242,139,130,.14); color: #ffd7d4; border: 1px solid rgba(242,139,130,.32); }
+    .btn.danger:hover { background: rgba(242,139,130,.24); }
+    .btn.icon { padding: 6px 9px; font-size: 12px; }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+    .switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .switch input { width: 16px; height: 16px; accent-color: var(--blue); }
+
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin: 8px 0 10px;
+    }
+    .list-row {
+      display: grid;
+      grid-template-columns: 22px 1fr 1fr auto;
+      gap: 8px;
+      align-items: center;
+      padding: 8px;
+      background: rgba(0,0,0,.18);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+    }
+    .list-row.keys-row {
+      grid-template-columns: 22px 160px 1fr auto auto auto;
+    }
+    .drag-handle {
+      width: 22px;
+      height: 22px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      cursor: grab;
+      font-size: 14px;
+      line-height: 1;
+    }
+    .empty {
+      font-size: 12px;
+      color: var(--muted);
+      padding: 8px;
+      font-style: italic;
+    }
+
+    .test-results {
+      margin-top: 8px;
+      min-height: 20px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .test-results .ok { color: var(--green); }
+    .test-results .err { color: var(--red); }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .dot { width: 9px; height: 9px; border-radius: 999px; background: var(--gray); }
+    .dot.ready { background: var(--green); box-shadow: 0 0 0 4px rgba(52,168,83,.15); }
+    .dot.warn { background: var(--yellow); box-shadow: 0 0 0 4px rgba(251,188,4,.15); }
+    .dot.err { background: var(--red); box-shadow: 0 0 0 4px rgba(242,139,130,.15); }
+    .dot.off { background: var(--gray); }
+
+    .seg {
+      display: inline-flex;
+      gap: 0;
+      background: var(--panel-strong);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 3px;
+    }
+    .seg button {
+      background: transparent;
+      border: 0;
+      color: var(--text);
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .seg button[aria-pressed="true"] { background: var(--blue); color: #07111f; }
+
+    .slider-row { display: grid; grid-template-columns: 1fr 70px; gap: 12px; align-items: center; }
+    .slider-readout { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; font-weight: 700; }
+
+    .save-bar {
+      position: sticky;
+      bottom: 0;
+      background: rgba(11,16,32,.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      right: 22px;
+      background: rgba(11,16,32,.95);
+      border: 1px solid var(--line);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 10px 30px rgba(0,0,0,.4);
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity .18s ease, transform .18s ease;
+      pointer-events: none;
+      z-index: 5;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.ok { border-color: rgba(52,168,83,.45); color: #cdebd2; }
+    .toast.err { border-color: rgba(242,139,130,.45); color: #ffd7d4; }
+
+    .diag .row { padding: 4px 0; border-bottom: 1px dashed var(--line); }
+    .diag .row:last-child { border-bottom: 0; }
+    .diag .value {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      color: var(--text);
+      word-break: break-all;
+    }
+    .diag .label { font-size: 12px; color: var(--muted); min-width: 140px; }
+
+    .help { font-size: 12px; color: var(--muted); line-height: 1.45; margin-top: 6px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <img src="icon.png" alt="Studio Ultimate logo">
+    <div>
+      <h1>Studio Ultimate Settings</h1>
+      <div class="version" id="versionText">Loading version…</div>
+    </div>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Settings sections">
+    <button class="tab" role="tab" aria-selected="true" data-tab="openrouter" id="tab-openrouter">OpenRouter</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="groq" id="tab-groq">Groq</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="defaults" id="tab-defaults">Defaults &amp; Rotation</button>
+  </div>
+
+  <!-- OpenRouter panel -->
+  <section class="card" role="tabpanel" id="panel-openrouter" aria-labelledby="tab-openrouter" data-panel="openrouter">
+    <div class="panel-title">
+      <h2>OpenRouter</h2>
+      <label class="switch" for="or-enabled"><input type="checkbox" id="or-enabled" data-provider-toggle="openrouter">Enabled</label>
+    </div>
+    <p class="help">Endpoint: <code>https://openrouter.ai/api/v1/chat/completions</code>. Add at least one model and one API key. Models are tried in the order listed (round-robin or fail-over per the rotation strategy).</p>
+
+    <div class="col" style="margin-top:14px;">
+      <label class="field">Models</label>
+      <div class="list" id="or-models"></div>
+      <div><button class="btn" type="button" data-add-model="openrouter">+ Add model</button></div>
+    </div>
+
+    <div class="col" style="margin-top:14px;">
+      <label class="field">API keys</label>
+      <div class="list" id="or-keys"></div>
+      <div><button class="btn" type="button" data-add-key="openrouter">+ Add API key</button></div>
+    </div>
+
+    <div class="test-results" id="or-test-results" aria-live="polite" aria-atomic="true">No tests run yet.</div>
+  </section>
+
+  <!-- Groq panel -->
+  <section class="card" role="tabpanel" id="panel-groq" aria-labelledby="tab-groq" data-panel="groq" hidden>
+    <div class="panel-title">
+      <h2>Groq</h2>
+      <label class="switch" for="gq-enabled"><input type="checkbox" id="gq-enabled" data-provider-toggle="groq">Enabled</label>
+    </div>
+    <p class="help">Endpoint: <code>https://api.groq.com/openai/v1/chat/completions</code>. Groq is the LPU fast-inference provider, not xAI. Example model: <code>llama-3.3-70b-versatile</code>.</p>
+
+    <div class="col" style="margin-top:14px;">
+      <label class="field">Models</label>
+      <div class="list" id="gq-models"></div>
+      <div><button class="btn" type="button" data-add-model="groq">+ Add model</button></div>
+    </div>
+
+    <div class="col" style="margin-top:14px;">
+      <label class="field">API keys</label>
+      <div class="list" id="gq-keys"></div>
+      <div><button class="btn" type="button" data-add-key="groq">+ Add API key</button></div>
+    </div>
+
+    <div class="test-results" id="gq-test-results" aria-live="polite" aria-atomic="true">No tests run yet.</div>
+  </section>
+
+  <!-- Defaults & Rotation panel -->
+  <section class="card" role="tabpanel" id="panel-defaults" aria-labelledby="tab-defaults" data-panel="defaults" hidden>
+    <div class="panel-title">
+      <h2>Defaults &amp; Rotation</h2>
+    </div>
+
+    <div class="col" style="gap:18px;">
+      <fieldset style="border:0;">
+        <legend class="field">Default provider</legend>
+        <div class="row" role="radiogroup" aria-label="Default provider">
+          <label class="switch"><input type="radio" name="defaultProvider" value="openrouter">OpenRouter</label>
+          <label class="switch"><input type="radio" name="defaultProvider" value="groq">Groq</label>
+        </div>
+      </fieldset>
+
+      <fieldset style="border:0;">
+        <legend class="field">Default export format</legend>
+        <div class="row" role="radiogroup" aria-label="Default export format">
+          <label class="switch"><input type="radio" name="exportFormat" value="docx">DOCX</label>
+          <label class="switch"><input type="radio" name="exportFormat" value="gdocs">Google Docs</label>
+          <label class="switch"><input type="radio" name="exportFormat" value="png">PNG</label>
+        </div>
+      </fieldset>
+
+      <div>
+        <label class="switch" for="pp-enabled"><input type="checkbox" id="pp-enabled">AI cleanup before export</label>
+        <p class="help">Round-trip the document through your default provider for typo fixes and obvious heading promotion. Never adds new facts. If the model misbehaves, the original document is used.</p>
+      </div>
+
+      <div>
+        <label class="field" for="pp-systemPrompt">System prompt</label>
+        <textarea id="pp-systemPrompt" rows="8" placeholder="Loading default prompt..."></textarea>
+      </div>
+
+      <div>
+        <label class="field" for="pp-temperature">Temperature</label>
+        <div class="slider-row">
+          <input type="range" id="pp-temperature" min="0" max="1" step="0.05" value="0.2" aria-describedby="pp-temperature-readout">
+          <span class="slider-readout" id="pp-temperature-readout">0.20</span>
+        </div>
+      </div>
+
+      <div>
+        <label class="field" for="pp-maxOutputTokens">Max output tokens</label>
+        <div class="slider-row">
+          <input type="range" id="pp-maxOutputTokens" min="1000" max="32000" step="500" value="8000" aria-describedby="pp-maxOutputTokens-readout">
+          <span class="slider-readout" id="pp-maxOutputTokens-readout">8000</span>
+        </div>
+      </div>
+
+      <div>
+        <label class="field" for="rot-cooldownMs">Per-key cooldown after 429</label>
+        <div class="slider-row">
+          <input type="range" id="rot-cooldownMs" min="5000" max="300000" step="1000" value="60000" aria-describedby="rot-cooldownMs-readout">
+          <span class="slider-readout" id="rot-cooldownMs-readout">60s</span>
+        </div>
+      </div>
+
+      <div>
+        <label class="field" for="rot-maxRetriesPerCall">Max retries per call</label>
+        <div class="slider-row">
+          <input type="range" id="rot-maxRetriesPerCall" min="1" max="10" step="1" value="4" aria-describedby="rot-maxRetriesPerCall-readout">
+          <span class="slider-readout" id="rot-maxRetriesPerCall-readout">4</span>
+        </div>
+      </div>
+
+      <div>
+        <label class="field" for="rot-strategy">Rotation strategy</label>
+        <select id="rot-strategy">
+          <option value="round_robin">round_robin</option>
+          <option value="fail_over">fail_over</option>
+        </select>
+        <p class="help"><strong>round_robin</strong> advances to the next key on every call so usage spreads evenly. <strong>fail_over</strong> stays on the first key until it fails, then rotates.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Diagnostics -->
+  <section class="card diag">
+    <div class="panel-title">
+      <h2>Diagnostics</h2>
+      <button class="btn" type="button" id="diagCopyBtn" aria-label="Copy OAuth redirect URI">Copy OAuth redirect URI</button>
+    </div>
+    <div class="row between"><span class="label">Extension ID</span><span class="value" id="diagExtensionId">—</span></div>
+    <div class="row between"><span class="label">Redirect URI</span><span class="value" id="diagRedirect">—</span></div>
+    <div class="row between"><span class="label">Client ID</span><span class="value" id="diagClientId">—</span></div>
+    <div class="row between"><span class="label">Scopes</span><span class="value" id="diagScopes">—</span></div>
+  </section>
+
+  <!-- Save bar -->
+  <div class="save-bar">
+    <span class="help" id="saveHint">Changes auto-save as you edit. Use Save to confirm explicitly.</span>
+    <div style="display:flex;gap:8px;">
+      <button class="btn danger" type="button" id="resetBtn" aria-label="Reset all AI settings">Reset all AI settings</button>
+      <button class="btn primary" type="button" id="saveBtn" aria-label="Save settings">Save</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="dist/options.js"></script>
+</body>
+</html>
