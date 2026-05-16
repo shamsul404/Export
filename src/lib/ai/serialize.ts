@@ -3,7 +3,9 @@
  *
  * The pipeline feeds a markdown serialization of the structured blocks to
  * the AI provider so the model can edit a familiar text format. The output
- * is then parsed back into blocks via marked + htmlToBlocks.
+ * is then parsed back into blocks via `marked.lexer` + `markdownTokensToBlocks`
+ * (see `markdownToBlocks.ts`), which runs without a DOM so it's safe to
+ * call from the MV3 service worker.
  *
  * The serializer is intentionally lossless for headings, paragraphs, lists,
  * fenced code with a language tag, blockquotes, and inline links / formatting.
