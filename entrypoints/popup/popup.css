@@ -1,0 +1,87 @@
+:root {
+  color-scheme: light dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  min-width: 280px;
+}
+
+.popup {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.popup__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.popup__intro {
+  margin: 0;
+  color: #555;
+}
+
+.popup__primary {
+  appearance: none;
+  border: 1px solid #2563eb;
+  background: #2563eb;
+  color: #fff;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.popup__primary:hover {
+  background: #1d4ed8;
+}
+
+.popup__primary:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+.popup__primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.popup__status {
+  margin: 0;
+  min-height: 1.2em;
+  color: #444;
+  font-size: 13px;
+}
+
+.popup__footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.popup__link {
+  color: #2563eb;
+  text-decoration: none;
+  font-size: 13px;
+}
+
+.popup__link:hover,
+.popup__link:focus-visible {
+  text-decoration: underline;
+}

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Export DOCX</title>
+    <link rel="stylesheet" href="./popup.css" />
+  </head>
+  <body>
+    <main class="popup" aria-labelledby="popup-title">
+      <h1 id="popup-title" class="popup__title">Export DOCX</h1>
+      <p class="popup__intro">Export the current page as a DOCX file.</p>
+      <button id="export-btn" type="button" class="popup__primary">Export this page</button>
+      <p id="status" class="popup__status" role="status" aria-live="polite"></p>
+      <nav class="popup__footer">
+        <a id="open-options" href="#" class="popup__link">Settings</a>
+      </nav>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

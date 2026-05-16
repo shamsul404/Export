@@ -1,0 +1,30 @@
+{
+  "extends": "./.wxt/tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "preserve",
+    "types": ["chrome", "vitest/globals"],
+    "paths": {
+      "@/*": ["./src/*"]
+    },
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "forceConsistentCasingInFileNames": true,
+    "noEmit": true
+  },
+  "include": [
+    "wxt.config.ts",
+    "vitest.config.ts",
+    "eslint.config.js",
+    "entrypoints/**/*",
+    "src/**/*",
+    "tests/**/*",
+    ".wxt/wxt.d.ts"
+  ],
+  "exclude": ["node_modules", ".output", "dist", "coverage"]
+}
