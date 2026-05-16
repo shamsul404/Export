@@ -1,0 +1,18 @@
+{
+  "name": "studio-ultimate",
+  "private": true,
+  "version": "6.0.0",
+  "type": "module",
+  "description": "Build pipeline for the Studio Ultimate Chrome MV3 extension.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "check": "node scripts/check.mjs",
+    "package": "node scripts/package.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "docx": "^9.0.0",
+    "jszip": "^3.10.1"
+  }
+}

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Studio Ultimate",
-  "version": "5.3.0",
-  "description": "Export AI Studio and Gemini responses to Google Docs or PNG with Android Web OAuth compatibility, full Markdown rendering, semantic rich-text formatting, compact spacing, clean backgrounds, corrected margins, and leading whitespace cleanup.",
+  "version": "6.0.0",
+  "description": "Export AI Studio and Gemini chats to real .docx, Google Docs, or PNG, with OpenRouter and Groq AI cleanup and multi-key rotation.",
   "permissions": [
     "identity",
     "identity.email",
@@ -18,10 +18,12 @@
     "https://oauth2.googleapis.com/*",
     "https://accounts.google.com/*",
     "https://fonts.googleapis.com/*",
-    "https://fonts.gstatic.com/*"
+    "https://fonts.gstatic.com/*",
+    "https://openrouter.ai/*",
+    "https://api.groq.com/*"
   ],
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "dist/background.js"
   },
   "content_scripts": [
     {
@@ -31,7 +33,7 @@
       ],
       "js": [
         "html2canvas.min.js",
-        "content.js"
+        "dist/content.js"
       ],
       "run_at": "document_idle"
     }
