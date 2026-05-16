@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Studio Ultimate</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      color-scheme: dark;
+      --bg: #0f172a;
+      --panel: rgba(255,255,255,.075);
+      --panel-strong: rgba(255,255,255,.11);
+      --text: #f8fafc;
+      --muted: rgba(248,250,252,.66);
+      --line: rgba(255,255,255,.12);
+      --blue: #8ab4f8;
+      --green: #34a853;
+      --red: #f28b82;
+      --yellow: #fbbc04;
+    }
+
+    body {
+      width: 388px;
+      min-height: 300px;
+      font-family: Inter, "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      background:
+        radial-gradient(circle at top left, rgba(138,180,248,.28), transparent 34%),
+        linear-gradient(145deg, #0b1020 0%, #111827 46%, #1e1b4b 100%);
+      color: var(--text);
+      padding: 18px;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .header img {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      box-shadow: 0 10px 24px rgba(0,0,0,.35);
+    }
+
+    h1 { font-size: 18px; font-weight: 750; letter-spacing: -.02em; }
+    .version { margin-top: 2px; font-size: 11px; color: var(--blue); font-weight: 600; }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 14px;
+      box-shadow: 0 14px 40px rgba(0,0,0,.18);
+      backdrop-filter: blur(14px);
+      margin-bottom: 12px;
+    }
+
+    .status-main {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .label { font-size: 12px; color: var(--muted); }
+    .status-value { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; }
+    .dot { width: 9px; height: 9px; border-radius: 999px; background: var(--red); }
+    .dot.connected { background: var(--green); box-shadow: 0 0 0 4px rgba(52,168,83,.15); }
+    .dot.warning { background: var(--yellow); box-shadow: 0 0 0 4px rgba(251,188,4,.15); }
+
+    .details {
+      display: grid;
+      gap: 7px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+    }
+
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .row .value { font-size: 12px; color: var(--text); text-align: right; max-width: 235px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .value.code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; }
+    .row .value.muted { color: var(--muted); }
+
+    .actions { display: grid; gap: 8px; margin-top: 12px; }
+
+    .btn {
+      width: 100%;
+      border: 0;
+      border-radius: 13px;
+      padding: 11px 13px;
+      font-size: 13px;
+      font-weight: 750;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform .16s ease, background .16s ease, opacity .16s ease;
+    }
+
+    .btn:hover { transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+    .btn:disabled { opacity: .56; cursor: wait; transform: none; }
+    .primary { background: var(--blue); color: #07111f; }
+    .secondary { background: var(--panel-strong); color: var(--text); border: 1px solid var(--line); }
+    .danger { background: rgba(242,139,130,.14); color: #ffd7d4; border: 1px solid rgba(242,139,130,.28); }
+
+    .notice {
+      border-radius: 14px;
+      padding: 11px 12px;
+      background: rgba(138,180,248,.10);
+      border: 1px solid rgba(138,180,248,.20);
+      color: rgba(248,250,252,.78);
+      font-size: 12px;
+      line-height: 1.45;
+      margin-top: 12px;
+    }
+
+    .error {
+      display: none;
+      color: #ffd7d4;
+      background: rgba(242,139,130,.12);
+      border: 1px solid rgba(242,139,130,.28);
+      padding: 10px 11px;
+      border-radius: 13px;
+      font-size: 12px;
+      line-height: 1.4;
+      margin-top: 10px;
+      word-break: break-word; white-space: pre-wrap;
+    }
+
+    .spinner {
+      width: 15px;
+      height: 15px;
+      border: 2px solid rgba(255,255,255,.3);
+      border-top-color: currentColor;
+      border-radius: 999px;
+      animation: spin .75s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .footer {
+      text-align: center;
+      color: rgba(248,250,252,.42);
+      font-size: 11px;
+      margin-top: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <img src="icon.png" alt="Studio Ultimate">
+    <div>
+      <h1>Studio Ultimate</h1>
+      <div class="version" id="versionText">Loading version…</div>
+    </div>
+  </header>
+
+  <main class="card">
+    <section class="status-main">
+      <div>
+        <div class="label">Google Drive</div>
+        <div class="status-value"><span class="dot" id="statusDot"></span><span id="statusText">Checking…</span></div>
+      </div>
+      <button class="btn secondary" id="refreshBtn" title="Refresh status" style="width:auto;padding:9px 11px;">Refresh</button>
+    </section>
+
+    <section class="details" aria-label="Connection details">
+      <div class="row"><span class="label">Account</span><span class="value muted" id="accountText">—</span></div>
+      <div class="row"><span class="label">Auth mode</span><span class="value muted" id="providerText">—</span></div>
+      <div class="row"><span class="label">Token</span><span class="value muted" id="tokenText">—</span></div>
+      <div class="row"><span class="label">Refresh</span><span class="value muted" id="refreshText">—</span></div>
+      <div class="row"><span class="label">Extension ID</span><span class="value muted code" id="extensionIdText">—</span></div>
+      <div class="row"><span class="label">Redirect URI</span><span class="value muted code" id="redirectText">—</span></div>
+    </section>
+
+    <section class="actions">
+      <button class="btn primary" id="signInBtn">Sign in with Google</button>
+      <button class="btn secondary" id="reconnectBtn">Reconnect / repair session</button>
+      <button class="btn secondary" id="copyRedirectBtn">Copy OAuth redirect URI</button>
+      <button class="btn danger" id="signOutBtn">Sign out</button>
+    </section>
+
+    <div id="error" class="error"></div>
+  </main>
+
+  <section class="notice">
+    This build uses original Web OAuth only and pins a stable development extension ID. If Google shows <strong>redirect_uri_mismatch</strong>, add the exact redirect URI shown above to the same Google Cloud Web Application OAuth client.
+  </section>
+
+  <div class="footer">Drive scope: create files opened by this extension</div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

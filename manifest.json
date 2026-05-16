@@ -1,0 +1,53 @@
+{
+  "manifest_version": 3,
+  "name": "Studio Ultimate",
+  "version": "5.3.0",
+  "description": "Export AI Studio and Gemini responses to Google Docs or PNG with Android Web OAuth compatibility, full Markdown rendering, semantic rich-text formatting, compact spacing, clean backgrounds, corrected margins, and leading whitespace cleanup.",
+  "permissions": [
+    "identity",
+    "identity.email",
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://aistudio.google.com/*",
+    "https://gemini.google.com/*",
+    "https://docs.googleapis.com/*",
+    "https://www.googleapis.com/*",
+    "https://oauth2.googleapis.com/*",
+    "https://accounts.google.com/*",
+    "https://fonts.googleapis.com/*",
+    "https://fonts.gstatic.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://aistudio.google.com/*",
+        "https://gemini.google.com/*"
+      ],
+      "js": [
+        "html2canvas.min.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon.png",
+      "48": "icon.png",
+      "128": "icon.png"
+    }
+  },
+  "icons": {
+    "16": "icon.png",
+    "48": "icon.png",
+    "128": "icon.png"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsWCnWEtCizaA2B6hcNE6rFJoltL8JWRrc+H8QyLxKyioWz4pa95qsfSJuyINpn6NP/nQIAUtzaQP1w5K6GEEyL+xlt1qnlAZ3KKtJNcRvQATGpYSTRXUK2bVvYcR/JEsVErsuoJ48AJzb4bWyy8PRhKkQgsx60nwVb4u9b5qGh7uMIQkTjDYJpJPPnTni0wy/PjP0e/y2ObbzAd5sY33vjKMrhY//NaCKvoyz0X7Sy8QsjVAIeXK8Twbxj6YH+vO2o3VmbLscJ0czaCBik9mmXjH+ZtQk6Bn8D7bzhpyTeFmKnWc3dVmmMX/p9bRachVT3nrVGEflqI/oZmNHfJgBwIDAQAB"
+}
