@@ -29,6 +29,7 @@
     "@eslint/js": "^10.0.1",
     "@types/chrome": "^0.1.42",
     "@types/dompurify": "^3.0.5",
+    "@types/jsdom": "^28.0.3",
     "@typescript-eslint/eslint-plugin": "^8.59.3",
     "@typescript-eslint/parser": "^8.59.3",
     "@vitest/coverage-v8": "^4.1.6",

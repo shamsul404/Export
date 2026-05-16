@@ -3,6 +3,11 @@ import { defineConfig } from 'wxt';
 // https://wxt.dev/api/config.html
 export default defineConfig({
   manifestVersion: 3,
+  // Make wxt's `@` alias resolve to `src/` (matches tsconfig + vitest).
+  // entrypointsDir stays at the project root where wxt found them in FEAT-001.
+  srcDir: 'src',
+  entrypointsDir: '../entrypoints',
+  publicDir: '../public',
   manifest: ({ browser }) => ({
     name: 'Export DOCX',
     description: 'Export the current web page to a high-fidelity DOCX document.',

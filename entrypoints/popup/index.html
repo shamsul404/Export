@@ -10,6 +10,32 @@
     <main class="popup" aria-labelledby="popup-title">
       <h1 id="popup-title" class="popup__title">Export DOCX</h1>
       <p class="popup__intro">Export the current page as a DOCX file.</p>
+
+      <fieldset class="popup__presets" aria-labelledby="preset-label">
+        <legend id="preset-label" class="popup__legend">Preset</legend>
+        <label class="popup__preset">
+          <input type="radio" name="preset" value="article" checked />
+          <span>Article</span>
+        </label>
+        <label class="popup__preset">
+          <input type="radio" name="preset" value="report" />
+          <span>Report</span>
+        </label>
+        <label class="popup__preset">
+          <input type="radio" name="preset" value="transcript" />
+          <span>Transcript</span>
+        </label>
+        <label class="popup__preset">
+          <input type="radio" name="preset" value="code-doc" />
+          <span>Code Doc</span>
+        </label>
+      </fieldset>
+
+      <label class="popup__option">
+        <input type="checkbox" id="selection-only" />
+        <span>Export selection only</span>
+      </label>
+
       <button id="export-btn" type="button" class="popup__primary">Export this page</button>
       <p id="status" class="popup__status" role="status" aria-live="polite"></p>
       <nav class="popup__footer">
