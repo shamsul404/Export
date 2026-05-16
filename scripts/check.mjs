@@ -54,6 +54,19 @@ async function docxSmoke() {
   console.log(`[check] docx smoke ok (${buffer.length} bytes)`);
 }
 
+async function routerSmoke() {
+  const smokePath = resolve(repoRoot, 'src/lib/__smoke__/router.smoke.mjs');
+  await new Promise((resolveOuter, rejectOuter) => {
+    const child = spawn(process.execPath, [smokePath], { stdio: 'inherit' });
+    child.on('error', rejectOuter);
+    child.on('exit', (code) => {
+      if (code === 0) resolveOuter();
+      else rejectOuter(new Error(`router smoke test failed (exit ${code})`));
+    });
+  });
+  console.log('[check] router smoke ok');
+}
+
 async function main() {
   for (const file of bundles) {
     await nodeCheck(file);
@@ -64,6 +77,7 @@ async function main() {
     console.log(`[check] no eval/new Function in ${file}`);
   }
   await docxSmoke();
+  await routerSmoke();
   console.log('[check] all checks passed');
 }
 
