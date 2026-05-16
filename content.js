@@ -1,6 +1,22 @@
 /**
- * Studio Ultimate Content Script v8.0.0
- * Stable menu injection, robust response detection, deep rendered Markdown extraction, production Markdown parser, semantic rich-text preservation, no captured UI backgrounds, safe left-body alignment, compact tables/flowcharts, reliable PNG export.
+ * Studio Ultimate Content Script v6.0.0 (release: "Multi-format Export")
+ *
+ * Production-grade response export pipeline for AI Studio and Gemini.
+ *
+ * Capabilities
+ *   - Google Docs export via Drive API (background.js).
+ *   - DOCX export rendered fully client-side from a semantic HTML tree
+ *     (lib/docx.js + lib/zip.js).
+ *   - Markdown export (.md) generated from the same semantic tree, with
+ *     proper headings, lists, code fences, tables, blockquotes, links.
+ *   - Standalone HTML export (.html) bundled with print-ready styles.
+ *   - High-fidelity PNG snapshot export via html2canvas.
+ *
+ * Architecture
+ *   buildSemanticExportRoot(targetEl) is the single source of truth: it runs
+ *   all the cleanup, markdown-fallback, formatting normalization, and rich
+ *   text classicization passes, then returns a cleaned <div> tree. Every
+ *   exporter consumes that tree, so all formats stay in lock-step.
  */
 
 const STUDIO_SELECTORS = {
@@ -41,7 +57,10 @@ let exportInProgress = false;
 
 const ICONS = {
   DOCS: `<svg class="studio-ultimate-keep" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm1 2.5L17.5 7H15V4.5ZM8 12h8v1.7H8V12Zm0 3.2h8v1.7H8v-1.7Zm0-6.4h5v1.7H8V8.8Z"/></svg>`,
-  PNG: `<svg class="studio-ultimate-keep" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2ZM8.5 11.5l2.4 3 3.1-4 4 5.5H6l2.5-4.5ZM8 8.5A1.5 1.5 0 1 1 8 5.5a1.5 1.5 0 0 1 0 3Z"/></svg>`
+  PNG: `<svg class="studio-ultimate-keep" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2ZM8.5 11.5l2.4 3 3.1-4 4 5.5H6l2.5-4.5ZM8 8.5A1.5 1.5 0 1 1 8 5.5a1.5 1.5 0 0 1 0 3Z"/></svg>`,
+  DOCX: `<svg class="studio-ultimate-keep" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm1 2.5L17.5 7H15V4.5ZM7.4 12h1.5l.7 4 .9-4h1.4l.9 4 .7-4h1.5l-1.3 6h-1.6l-.9-4-.9 4H8.7L7.4 12Z"/></svg>`,
+  MARKDOWN: `<svg class="studio-ultimate-keep" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M3 6h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm2.4 9.4h1.7v-3.7l1.6 2.1 1.6-2.1v3.7h1.7V8.6h-1.7l-1.6 2.2-1.6-2.2H5.4v6.8Zm10.6 0 2.6-3.1h-1.6V8.6h-2v3.7h-1.6L16 15.4Z"/></svg>`,
+  HTML: `<svg class="studio-ultimate-keep" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M4 3h16l-1.5 17L12 22l-6.5-2L4 3Zm3.7 4 .25 2.7H16l-.2 2H8.15l.25 2.7H15.3l-.3 3.4-3 .9-3-1V14.4H7.2L7.7 18l4.3 1.2 4.3-1.2.6-7H9.7l-.1-1.3H17l.1-1.7H7.7Z"/></svg>`
 };
 
 const menuObserver = new MutationObserver((mutations) => {
@@ -195,21 +214,29 @@ function injectButtons(menuContent, targetElement) {
     || items.find((item) => /copy/i.test(item.textContent))
     || items.find((item) => /delete|report/i.test(item.textContent));
 
-  const docsBtn = createMenuButton('Export to Google Docs', ICONS.DOCS, async () => {
-    const html = prepareHtmlForDocs(targetElement);
-    await handleDocsExport(html);
-  });
-
-  const pngBtn = createMenuButton('Save response as PNG', ICONS.PNG, async () => {
-    await handlePngExport(targetElement);
-  });
+  const buttons = [
+    createMenuButton('Export to Google Docs', ICONS.DOCS, async () => {
+      const html = prepareHtmlForDocs(targetElement);
+      await handleDocsExport(html);
+    }),
+    createMenuButton('Download as Word (.docx)', ICONS.DOCX, async () => {
+      await handleDocxExport(targetElement);
+    }),
+    createMenuButton('Download as Markdown (.md)', ICONS.MARKDOWN, async () => {
+      await handleMarkdownExport(targetElement);
+    }),
+    createMenuButton('Download as HTML (.html)', ICONS.HTML, async () => {
+      await handleHtmlExport(targetElement);
+    }),
+    createMenuButton('Save response as PNG', ICONS.PNG, async () => {
+      await handlePngExport(targetElement);
+    })
+  ];
 
   if (insertionPoint?.parentNode) {
-    insertionPoint.parentNode.insertBefore(docsBtn, insertionPoint);
-    insertionPoint.parentNode.insertBefore(pngBtn, insertionPoint);
+    buttons.forEach((btn) => insertionPoint.parentNode.insertBefore(btn, insertionPoint));
   } else {
-    menuContent.appendChild(docsBtn);
-    menuContent.appendChild(pngBtn);
+    buttons.forEach((btn) => menuContent.appendChild(btn));
   }
 }
 
@@ -404,8 +431,8 @@ function normalizeUnsupportedTags(root) {
   });
 }
 
-function prepareHtmlForDocs(element) {
-  if (!element) return '';
+function buildSemanticExportRoot(element) {
+  if (!element) return document.createElement('div');
   const rawText = preserveLineBreakText(element);
   const clone = sanitizeClone(element);
 
@@ -418,6 +445,13 @@ function prepareHtmlForDocs(element) {
   materializeSemanticRichText(clone);
   convertTaskInputsToGlyphs(clone);
   removeDocumentBackgrounds(clone);
+  return clone;
+}
+
+function prepareHtmlForDocs(element) {
+  if (!element) return '';
+  const clone = buildSemanticExportRoot(element);
+
   applyGoogleDocsInlineStyles(clone);
   classicizeRichTextForGoogleDocs(clone);
   compactVerticalWhitespace(clone);
@@ -1398,6 +1432,355 @@ async function handleDocsExport(htmlContent) {
     exportInProgress = false;
     document.body.style.cursor = originalCursor;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Multi-format download exports (DOCX / Markdown / HTML)
+// ---------------------------------------------------------------------------
+
+function exportTitleFromElement(element) {
+  const text = (element?.innerText || element?.textContent || '').replace(/\s+/g, ' ').trim();
+  const head = text.slice(0, 60).replace(/[\\/:*?"<>|#{}%~&]+/g, '').trim() || 'Studio Ultimate Export';
+  return head;
+}
+
+function exportFileBaseName(element) {
+  const head = exportTitleFromElement(element)
+    .replace(/[\s.]+/g, '_')
+    .replace(/[^A-Za-z0-9_-]/g, '')
+    .slice(0, 60) || 'Studio_Ultimate_Export';
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  return `${head}_${stamp}`;
+}
+
+function downloadBlob(blob, fileName) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+async function handleDocxExport(targetElement) {
+  if (exportInProgress) return showNotification({ message: 'Another export is already running.', type: 'info' });
+  if (!targetElement) return showNotification({ message: 'No response content found.', type: 'error' });
+  if (!window.StudioDocx?.fromHtmlElement) {
+    return showNotification({ message: 'DOCX engine missing. Reload the page and try again.', type: 'error' });
+  }
+
+  exportInProgress = true;
+  const originalCursor = document.body.style.cursor;
+  document.body.style.cursor = 'wait';
+  showNotification({ message: 'Building Word document…', type: 'loading', persistent: true });
+
+  try {
+    const semanticRoot = buildSemanticExportRoot(targetElement);
+    classicizeRichTextForGoogleDocs(semanticRoot);
+    trimLeadingExportWhitespace(semanticRoot);
+
+    const title = exportTitleFromElement(targetElement);
+    const blob = await window.StudioDocx.fromHtmlElement(semanticRoot, {
+      title,
+      creator: 'Studio Ultimate',
+      fetchRemoteImages: false
+    });
+
+    const fileName = `${exportFileBaseName(targetElement)}.docx`;
+    downloadBlob(blob, fileName);
+
+    try {
+      sendRuntimeMessage({ action: 'record_export', format: 'docx', fileName, bytes: blob.size, title });
+    } catch (_) {}
+
+    showNotification({ message: 'Word document downloaded', type: 'success' });
+  } catch (error) {
+    console.error('[Studio Ultimate] DOCX export failed:', error);
+    showNotification({ message: error.message || 'DOCX export failed.', type: 'error' });
+  } finally {
+    exportInProgress = false;
+    document.body.style.cursor = originalCursor;
+  }
+}
+
+async function handleMarkdownExport(targetElement) {
+  if (exportInProgress) return showNotification({ message: 'Another export is already running.', type: 'info' });
+  if (!targetElement) return showNotification({ message: 'No response content found.', type: 'error' });
+
+  exportInProgress = true;
+  showNotification({ message: 'Building Markdown…', type: 'loading', persistent: true });
+
+  try {
+    const semanticRoot = buildSemanticExportRoot(targetElement);
+    const markdown = htmlElementToMarkdown(semanticRoot).replace(/\n{3,}/g, '\n\n').trim() + '\n';
+    const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+    const fileName = `${exportFileBaseName(targetElement)}.md`;
+    downloadBlob(blob, fileName);
+
+    try {
+      sendRuntimeMessage({ action: 'record_export', format: 'md', fileName, bytes: blob.size, title: exportTitleFromElement(targetElement) });
+    } catch (_) {}
+
+    showNotification({ message: 'Markdown downloaded', type: 'success' });
+  } catch (error) {
+    console.error('[Studio Ultimate] Markdown export failed:', error);
+    showNotification({ message: error.message || 'Markdown export failed.', type: 'error' });
+  } finally {
+    exportInProgress = false;
+  }
+}
+
+async function handleHtmlExport(targetElement) {
+  if (exportInProgress) return showNotification({ message: 'Another export is already running.', type: 'info' });
+  if (!targetElement) return showNotification({ message: 'No response content found.', type: 'error' });
+
+  exportInProgress = true;
+  showNotification({ message: 'Building HTML…', type: 'loading', persistent: true });
+
+  try {
+    const html = prepareHtmlForDocs(targetElement);
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const fileName = `${exportFileBaseName(targetElement)}.html`;
+    downloadBlob(blob, fileName);
+
+    try {
+      sendRuntimeMessage({ action: 'record_export', format: 'html', fileName, bytes: blob.size, title: exportTitleFromElement(targetElement) });
+    } catch (_) {}
+
+    showNotification({ message: 'HTML downloaded', type: 'success' });
+  } catch (error) {
+    console.error('[Studio Ultimate] HTML export failed:', error);
+    showNotification({ message: error.message || 'HTML export failed.', type: 'error' });
+  } finally {
+    exportInProgress = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Markdown serializer (semantic HTML -> Markdown)
+// ---------------------------------------------------------------------------
+
+function htmlElementToMarkdown(root) {
+  const out = [];
+  walkMarkdown(root, { listStack: [], inTable: false }, out);
+  return out.join('').replace(/[ \t]+\n/g, '\n');
+}
+
+function walkMarkdown(node, ctx, out) {
+  if (!node) return;
+  if (node.nodeType === Node.TEXT_NODE) {
+    out.push(escapeMarkdownText(node.nodeValue || ''));
+    return;
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return;
+  const tag = node.tagName;
+
+  if (tag === 'STYLE' || tag === 'SCRIPT' || tag === 'NOSCRIPT') return;
+
+  if (/^H[1-6]$/.test(tag)) {
+    const level = Number(tag.substring(1));
+    out.push('\n' + '#'.repeat(level) + ' ');
+    Array.from(node.childNodes).forEach((child) => walkInlineMarkdown(child, out));
+    out.push('\n\n');
+    return;
+  }
+
+  if (tag === 'P' || tag === 'DIV' || tag === 'SECTION' || tag === 'ARTICLE' || tag === 'MAIN') {
+    if (node.classList?.contains('studio-tight-spacer')) return;
+    if (node.classList?.contains('studio-math-block')) {
+      out.push('\n$$\n' + (node.textContent || '').trim() + '\n$$\n\n');
+      return;
+    }
+    if (node.classList?.contains('studio-flowchart')) {
+      const lines = (node.innerText || node.textContent || '').split(/\r?\n/).filter(Boolean);
+      out.push('\n```text\n' + lines.join('\n') + '\n```\n\n');
+      return;
+    }
+    const before = out.length;
+    Array.from(node.childNodes).forEach((child) => walkMarkdown(child, ctx, out));
+    if (out.length !== before) out.push('\n\n');
+    return;
+  }
+
+  if (tag === 'BR') {
+    out.push('  \n');
+    return;
+  }
+
+  if (tag === 'HR') {
+    out.push('\n---\n\n');
+    return;
+  }
+
+  if (tag === 'BLOCKQUOTE') {
+    const inner = [];
+    Array.from(node.childNodes).forEach((child) => walkMarkdown(child, ctx, inner));
+    const text = inner.join('').trim();
+    out.push('\n' + text.split('\n').map((line) => `> ${line}`).join('\n') + '\n\n');
+    return;
+  }
+
+  if (tag === 'PRE') {
+    const codeEl = node.querySelector('code');
+    const lang = node.getAttribute('data-language') || codeEl?.getAttribute?.('data-language') || '';
+    const text = codeEl ? codeEl.textContent : node.textContent;
+    out.push('\n```' + (lang || '') + '\n' + (text || '').replace(/\n+$/, '') + '\n```\n\n');
+    return;
+  }
+
+  if (tag === 'UL' || tag === 'OL') {
+    const ordered = tag === 'OL';
+    const start = Number(node.getAttribute('start') || 1);
+    const depth = ctx.listStack.length;
+    let counter = start;
+    Array.from(node.children).forEach((child) => {
+      if (child.tagName !== 'LI') return;
+      const indent = '  '.repeat(depth);
+      const marker = ordered ? `${counter}. ` : '- ';
+      out.push(indent + marker);
+      const inner = [];
+      const newCtx = { ...ctx, listStack: [...ctx.listStack, { ordered, depth }] };
+      Array.from(child.childNodes).forEach((grandchild) => {
+        if (grandchild.nodeType === Node.ELEMENT_NODE && (grandchild.tagName === 'UL' || grandchild.tagName === 'OL')) {
+          inner.push('\n');
+          walkMarkdown(grandchild, newCtx, inner);
+        } else {
+          walkInlineMarkdown(grandchild, inner);
+        }
+      });
+      let line = inner.join('').replace(/\n+$/, '');
+      // Indent wrapped lines for nested content.
+      line = line.split('\n').map((l, i) => i === 0 ? l : indent + '  ' + l).join('\n');
+      out.push(line + '\n');
+      counter += 1;
+    });
+    out.push('\n');
+    return;
+  }
+
+  if (tag === 'TABLE') {
+    out.push(tableToMarkdown(node));
+    return;
+  }
+
+  // Fallback: inline-ish — emit inline markdown.
+  walkInlineMarkdown(node, out);
+}
+
+function walkInlineMarkdown(node, out) {
+  if (!node) return;
+  if (node.nodeType === Node.TEXT_NODE) {
+    out.push(escapeMarkdownText(node.nodeValue || ''));
+    return;
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE) return;
+  const tag = node.tagName;
+
+  if (tag === 'BR') { out.push('  \n'); return; }
+
+  if (tag === 'IMG') {
+    const alt = (node.getAttribute('alt') || '').replace(/[[\]]/g, '');
+    const src = node.getAttribute('src') || '';
+    if (src) out.push(`![${alt}](${src})`);
+    return;
+  }
+
+  if (tag === 'A') {
+    const href = node.getAttribute('href') || '';
+    const inner = [];
+    Array.from(node.childNodes).forEach((child) => walkInlineMarkdown(child, inner));
+    const label = inner.join('').trim() || href;
+    if (href) out.push(`[${label}](${href})`);
+    else out.push(label);
+    return;
+  }
+
+  if (tag === 'CODE' && !node.closest('pre')) {
+    const text = node.textContent || '';
+    out.push('`' + text.replace(/`/g, '\\`') + '`');
+    return;
+  }
+
+  if (tag === 'B' || tag === 'STRONG') {
+    out.push('**');
+    Array.from(node.childNodes).forEach((c) => walkInlineMarkdown(c, out));
+    out.push('**');
+    return;
+  }
+  if (tag === 'I' || tag === 'EM') {
+    out.push('*');
+    Array.from(node.childNodes).forEach((c) => walkInlineMarkdown(c, out));
+    out.push('*');
+    return;
+  }
+  if (tag === 'U') {
+    out.push('<u>');
+    Array.from(node.childNodes).forEach((c) => walkInlineMarkdown(c, out));
+    out.push('</u>');
+    return;
+  }
+  if (tag === 'S' || tag === 'STRIKE' || tag === 'DEL') {
+    out.push('~~');
+    Array.from(node.childNodes).forEach((c) => walkInlineMarkdown(c, out));
+    out.push('~~');
+    return;
+  }
+  if (tag === 'MARK') {
+    out.push('==');
+    Array.from(node.childNodes).forEach((c) => walkInlineMarkdown(c, out));
+    out.push('==');
+    return;
+  }
+  if (tag === 'SUP') {
+    out.push('^');
+    Array.from(node.childNodes).forEach((c) => walkInlineMarkdown(c, out));
+    out.push('^');
+    return;
+  }
+  if (tag === 'SUB') {
+    out.push('~');
+    Array.from(node.childNodes).forEach((c) => walkInlineMarkdown(c, out));
+    out.push('~');
+    return;
+  }
+
+  Array.from(node.childNodes).forEach((c) => walkInlineMarkdown(c, out));
+}
+
+function escapeMarkdownText(value) {
+  return String(value || '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/([\\`*_{}\[\]()#+!|])/g, '\\$1');
+}
+
+function tableToMarkdown(tableEl) {
+  const rows = Array.from(tableEl.querySelectorAll('tr'));
+  if (!rows.length) return '';
+
+  const cellText = (cell) => {
+    const inner = [];
+    Array.from(cell.childNodes).forEach((child) => walkInlineMarkdown(child, inner));
+    return inner.join('').replace(/\|/g, '\\|').replace(/\n+/g, ' ').trim();
+  };
+  const alignFor = (cell) => {
+    const value = String(cell.dataset?.studioAlign || cell.style?.textAlign || '').toLowerCase();
+    if (value === 'center') return ':-:';
+    if (value === 'right') return '-:';
+    return '---';
+  };
+
+  const headerCells = Array.from(rows[0].children);
+  const headerLine = '| ' + headerCells.map(cellText).join(' | ') + ' |';
+  const sepLine = '| ' + headerCells.map(alignFor).join(' | ') + ' |';
+  const bodyLines = rows.slice(1).map((row) => {
+    const cells = Array.from(row.children);
+    return '| ' + cells.map(cellText).join(' | ') + ' |';
+  });
+
+  return '\n' + [headerLine, sepLine, ...bodyLines].join('\n') + '\n\n';
 }
 
 function sendRuntimeMessage(message) {
