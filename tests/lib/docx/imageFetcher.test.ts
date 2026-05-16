@@ -73,6 +73,35 @@ describe('decodeImageDimensions', () => {
     expect(decodeImageDimensions('png', new Uint8Array(4))).toBeNull();
     expect(decodeImageDimensions('jpg', new Uint8Array(2))).toBeNull();
   });
+
+  it('returns null without throwing on a JPEG truncated inside a fill-byte run', () => {
+    // SOI followed by ten 0xFF fill bytes and no SOF: the fill-byte inner
+    // loop walks `i` toward EOF, and a previous version of the parser would
+    // then call `view.getUint16(i + 2)` past the buffer end and throw a
+    // RangeError. The fetcher's outer try/catch swallowed that as a hard
+    // null, so a slightly-broken JPEG was dropped instead of falling back
+    // to the builder's default dimensions.
+    const malformed = new Uint8Array([
+      0xff, 0xd8,
+      0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    ]);
+    expect(() => decodeImageDimensions('jpg', malformed)).not.toThrow();
+    expect(decodeImageDimensions('jpg', malformed)).toBeNull();
+  });
+
+  it('returns null on a JPEG truncated immediately after the SOI marker', () => {
+    // Bare SOI with no segment header at all.
+    expect(() => decodeImageDimensions('jpg', new Uint8Array([0xff, 0xd8]))).not.toThrow();
+    expect(decodeImageDimensions('jpg', new Uint8Array([0xff, 0xd8]))).toBeNull();
+  });
+
+  it('returns null on a JPEG whose SOF segment is truncated before the size fields', () => {
+    // SOI + SOF0 marker + segment-length 17 declared, but buffer ends right
+    // after the length: there is no precision/height/width payload to read.
+    const truncatedSof = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11]);
+    expect(() => decodeImageDimensions('jpg', truncatedSof)).not.toThrow();
+    expect(decodeImageDimensions('jpg', truncatedSof)).toBeNull();
+  });
 });
 
 describe('defaultImageFetcher', () => {

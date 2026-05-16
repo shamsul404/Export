@@ -13,14 +13,14 @@
  *
  * The model's reply is parsed without a Document. The pipeline runs in the
  * MV3 service worker context, where `globalThis.document` is undefined; we
- * use `marked.lexer` + a token-walking adapter (see `markdownToBlocks.ts`)
- * to convert directly into our `StructuredBlock` IR.
+ * use a token-walking adapter (see `markdownToBlocks.ts`) to convert the
+ * markdown reply directly into our `StructuredBlock` IR. The adapter owns
+ * its own lexer options so the parse does not depend on import order or
+ * any global `marked.setOptions` call elsewhere.
  */
 
-import { marked } from 'marked';
-
 import { getProvider, type GetProviderOptions } from '@/lib/ai/factory';
-import { markdownTokensToBlocks } from '@/lib/ai/markdownToBlocks';
+import { markdownToBlocks } from '@/lib/ai/markdownToBlocks';
 import { systemPromptForMode } from '@/lib/ai/prompts';
 import type { AIProvider, AIResponse } from '@/lib/ai/provider';
 import { blocksToMarkdown, truncateForModel } from '@/lib/ai/serialize';
@@ -30,8 +30,6 @@ import type {
   Settings,
   StructuredBlock,
 } from '@/lib/types';
-
-marked.setOptions({ gfm: true, breaks: false });
 
 export type EnhanceResult = {
   blocks: StructuredBlock[];
@@ -85,8 +83,7 @@ export async function enhanceContent(
     signal,
   });
 
-  const tokens = marked.lexer(response.text);
-  const newBlocks = markdownTokensToBlocks(tokens);
+  const newBlocks = markdownToBlocks(response.text);
   if (newBlocks.length === 0) {
     // If the model returned something the parser cannot understand, prefer
     // leaving the original document intact over shipping an empty DOCX.

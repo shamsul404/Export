@@ -139,14 +139,17 @@ function decodeJpegDimensions(bytes: Uint8Array): { width: number; height: numbe
   if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let i = 2;
-  while (i + 9 < bytes.length) {
+  while (i + 3 < bytes.length) {
     if (bytes[i] !== 0xff) return null;
-    // Skip fill bytes between segments.
+    // Skip fill bytes between segments. Any movement of `i` here must keep
+    // `i + 3 < bytes.length` true so the segment-length read below stays
+    // in-bounds even when the buffer is truncated mid-segment.
     let marker = bytes[i + 1];
-    while (marker === 0xff && i + 2 < bytes.length) {
+    while (marker === 0xff && i + 3 < bytes.length) {
       i += 1;
       marker = bytes[i + 1];
     }
+    if (i + 3 >= bytes.length) return null;
     if (marker === 0xd8 || marker === 0xd9) return null; // SOI/EOI again, give up
     if (marker === 0xda) return null; // Reached compressed data (SOS); no SOF found.
     const isSof =
@@ -158,7 +161,9 @@ function decodeJpegDimensions(bytes: Uint8Array): { width: number; height: numbe
     const segLen = view.getUint16(i + 2, false);
     if (segLen < 2) return null;
     if (isSof) {
-      if (i + 4 + 5 > bytes.length) return null;
+      // SOF payload starts at i+4. We need precision (1) + height (2) +
+      // width (2) = 5 bytes available, so the last byte we read is at i+8.
+      if (i + 9 > bytes.length) return null;
       const height = view.getUint16(i + 5, false);
       const width = view.getUint16(i + 7, false);
       if (width <= 0 || height <= 0) return null;

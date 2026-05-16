@@ -156,6 +156,61 @@ describe('enhanceContent', () => {
     expect(result.notes).toMatch(/no-op fallback/);
   });
 
+  it('preserves image blocks across the serialize -> parse round-trip', async () => {
+    // The serializer emits `![alt](src)` for image blocks; the parser must
+    // turn that back into an image block (not italic alt text) so the DOCX
+    // builder can fetch the bytes. A regression here silently drops every
+    // image from AI-on exports.
+    const inputBlocks: StructuredBlock[] = [
+      { type: 'heading', level: 1, text: 'Title' },
+      {
+        type: 'paragraph',
+        runs: [{ text: 'Intro paragraph.' }],
+      },
+      { type: 'image', src: 'https://example.com/diagram.png', alt: 'diagram' },
+      {
+        type: 'paragraph',
+        runs: [{ text: 'Outro paragraph.' }],
+      },
+    ];
+    // The stub echoes the markdown serialization back as the model's reply,
+    // simulating an AI cleanup that preserved the image syntax verbatim.
+    const provider: AIProvider = {
+      id: 'openrouter',
+      listModels: async () => [],
+      complete: async (req: AIRequest): Promise<AIResponse> => ({
+        // The user prompt prepends Title/URL meta; strip them and echo the
+        // markdown body (everything after the meta separator).
+        text: req.userPrompt.includes('\n\n---\n\n')
+          ? req.userPrompt.split('\n\n---\n\n').slice(1).join('\n\n---\n\n')
+          : req.userPrompt,
+        model: req.model,
+      }),
+    };
+    const result = await enhanceContent(
+      fixtureContent(),
+      inputBlocks,
+      settingsWithProvider(),
+      undefined,
+      { provider },
+    );
+    const image = result.blocks.find((b) => b.type === 'image');
+    expect(image).toEqual({
+      type: 'image',
+      src: 'https://example.com/diagram.png',
+      alt: 'diagram',
+    });
+    // And no italic-alt-text paragraph has crept in as a duplicate.
+    const italicAlt = result.blocks.find(
+      (b) =>
+        b.type === 'paragraph' &&
+        b.runs.length === 1 &&
+        b.runs[0].text === 'diagram' &&
+        b.runs[0].italic === true,
+    );
+    expect(italicAlt).toBeUndefined();
+  });
+
   it('appends a truncation marker when input exceeds maxInputChars', async () => {
     const long = 'paragraph '.repeat(2000); // > 12000 chars
     const provider: AIProvider = {

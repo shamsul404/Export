@@ -76,14 +76,47 @@ describe('markdownToBlocks', () => {
     expect(t.rows[1][0][0].bold).not.toBe(true);
   });
 
-  it('parses standalone image syntax as italicized alt text', () => {
+  it('parses a standalone image as an image block (preserving src)', () => {
     const blocks = markdownToBlocks('![cat](https://example.com/c.png)');
+    expect(blocks).toEqual([
+      { type: 'image', src: 'https://example.com/c.png', alt: 'cat' },
+    ]);
+  });
+
+  it('emits an image block when a paragraph wraps only an image', () => {
+    const blocks = markdownToBlocks(
+      'See below.\n\n![diagram](https://example.com/d.png)\n\nNext paragraph.',
+    );
+    const image = blocks.find((b) => b.type === 'image');
+    expect(image).toEqual({
+      type: 'image',
+      src: 'https://example.com/d.png',
+      alt: 'diagram',
+    });
+  });
+
+  it('keeps inline images inside text as italic alt-text fallback', () => {
+    // When an image appears alongside other text in a paragraph it cannot
+    // be embedded inline by the DOCX builder, so we keep the previous
+    // italic-alt-text behavior for that case only.
+    const blocks = markdownToBlocks('Look at ![cat](https://example.com/c.png) here.');
     expect(blocks).toHaveLength(1);
     const para = blocks[0];
     expect(para.type).toBe('paragraph');
     if (para.type !== 'paragraph') return;
-    expect(para.runs[0].text).toBe('cat');
-    expect(para.runs[0].italic).toBe(true);
+    const cat = para.runs.find((r) => r.text === 'cat');
+    expect(cat?.italic).toBe(true);
+    // The text on either side is preserved.
+    const flat = para.runs.map((r) => r.text).join('');
+    expect(flat).toContain('Look at ');
+    expect(flat).toContain(' here.');
+  });
+
+  it('parses an image block even when alt text is empty', () => {
+    const blocks = markdownToBlocks('![](https://example.com/empty.png)');
+    expect(blocks).toEqual([
+      { type: 'image', src: 'https://example.com/empty.png', alt: '' },
+    ]);
   });
 
   it('parses horizontal rules', () => {
@@ -188,7 +221,11 @@ describe('markdownToBlocks', () => {
     expect(para.runs.map((r) => r.text).join('')).toBe('a\nb');
   });
 
-  it('drops standalone images without alt text', () => {
+  it('emits a top-level image block when the lexer surfaces an image directly', () => {
+    // Standalone image tokens (without an alt) should still produce an
+    // image block now that the adapter preserves the src for the builder.
+    // The previous behavior dropped the token entirely, which silently
+    // lost every image that flowed through the AI round-trip.
     const blocks: StructuredBlock[] = markdownTokensToBlocks([
       {
         type: 'paragraph',
@@ -199,7 +236,42 @@ describe('markdownToBlocks', () => {
         ],
       } as never,
     ]);
-    expect(blocks).toEqual([]);
+    expect(blocks).toEqual([{ type: 'image', src: 'https://x', alt: '' }]);
+  });
+
+  it('emits an image block for a bare top-level image token', () => {
+    // Covers the path where the lexer hands the converter an `image` token
+    // outside any paragraph wrapper. Currently uncommon, but the adapter
+    // accepts it so the contract stays "src is never silently dropped".
+    const blocks: StructuredBlock[] = markdownTokensToBlocks([
+      {
+        type: 'image',
+        raw: '',
+        href: 'https://example.com/raw.png',
+        title: null,
+        text: 'raw',
+        tokens: [],
+      } as never,
+    ]);
+    expect(blocks).toEqual([
+      { type: 'image', src: 'https://example.com/raw.png', alt: 'raw' },
+    ]);
+  });
+
+  it('emits an image block even when surrounded by whitespace text tokens', () => {
+    const blocks: StructuredBlock[] = markdownTokensToBlocks([
+      {
+        type: 'paragraph',
+        raw: '',
+        text: '',
+        tokens: [
+          { type: 'text', raw: ' ', text: ' ' },
+          { type: 'image', raw: '', href: 'https://y', title: null, text: 'pic', tokens: [] },
+          { type: 'text', raw: '\n', text: '\n' },
+        ],
+      } as never,
+    ]);
+    expect(blocks).toEqual([{ type: 'image', src: 'https://y', alt: 'pic' }]);
   });
 
   it('handles top-level text tokens as a one-line paragraph', () => {

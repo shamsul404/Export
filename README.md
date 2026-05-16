@@ -105,7 +105,7 @@ npm run zip          # produces .output/<browser>-mv3.zip
 
 - `entrypoints/` - wxt entrypoints: `background.ts` (service worker), `content.ts` (Readability extraction), `popup/` (export trigger + AI toggle), `options/` (settings UI).
 - `src/lib/`
-  - `ai/` - provider abstraction, OpenRouter/Grok clients, factory, prompts, markdown serializer, pipeline.
+  - `ai/` - provider abstraction, OpenRouter/Grok clients, factory, prompts, markdown serializer, DOM-free `markdownToBlocks` adapter (parses model replies in the service worker), pipeline.
   - `docx/` - the `buildDocx` function and an injectable image fetcher.
   - `extraction/` - `extractReadable` (Readability + DOMPurify) and `htmlToBlocks` (HTML to `StructuredBlock[]`).
   - `storage/settings.ts` - typed wrapper around `chrome.storage.local` with deep-merge defaults.

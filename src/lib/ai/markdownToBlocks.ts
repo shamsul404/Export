@@ -19,9 +19,18 @@ import { marked, type Token, type Tokens } from 'marked';
 
 import type { Run, StructuredBlock } from '@/lib/types';
 
+/**
+ * Lexer options passed explicitly on every parse so the adapter does not
+ * depend on import order or any prior `marked.setOptions` call elsewhere
+ * in the codebase. We want GFM (tables, strikethrough) but not the
+ * `breaks: true` mode, which would treat single newlines as `<br>` and
+ * mangle paragraph reflow on the round-trip.
+ */
+const LEXER_OPTIONS = { gfm: true, breaks: false } as const;
+
 /** Convert a markdown string into structured blocks without touching the DOM. */
 export function markdownToBlocks(markdown: string): StructuredBlock[] {
-  const tokens = marked.lexer(markdown);
+  const tokens = marked.lexer(markdown, LEXER_OPTIONS);
   return markdownTokensToBlocks(tokens as Token[]);
 }
 
@@ -48,8 +57,29 @@ function appendToken(token: Token, out: StructuredBlock[]): void {
     }
     case 'paragraph': {
       const t = token as Tokens.Paragraph;
+      // If the paragraph is just an image (optionally surrounded by
+      // whitespace text tokens), emit an `image` block so the DOCX builder
+      // can fetch and embed the bytes. Without this, `markdownToBlocks`
+      // would lower the image to italic alt text and the AI round-trip
+      // would silently drop every embedded picture.
+      const imageOnly = soleImageToken(t.tokens ?? []);
+      if (imageOnly) {
+        out.push({
+          type: 'image',
+          src: imageOnly.href,
+          alt: imageOnly.text || '',
+        });
+        return;
+      }
       const runs = inlineRuns(t.tokens ?? []);
       if (runs.length > 0) out.push({ type: 'paragraph', runs });
+      return;
+    }
+    case 'image': {
+      // Top-level image token (rare but possible if the lexer surfaces one
+      // outside a paragraph wrapper).
+      const t = token as Tokens.Image;
+      out.push({ type: 'image', src: t.href, alt: t.text || '' });
       return;
     }
     case 'text': {
@@ -257,6 +287,30 @@ function applyToRuns(runs: Run[], extra: Partial<Run>): Run[] {
 function clampHeadingLevel(depth: number): 1 | 2 | 3 | 4 | 5 | 6 {
   const d = Math.max(1, Math.min(6, Math.floor(depth)));
   return d as 1 | 2 | 3 | 4 | 5 | 6;
+}
+
+/**
+ * If `tokens` consists of exactly one `image` token (with any number of
+ * surrounding whitespace-only text tokens), return it. Otherwise return
+ * null. Used to detect "paragraph wraps a single image" so the adapter can
+ * emit an `image` block instead of italic alt text.
+ */
+function soleImageToken(tokens: Token[]): Tokens.Image | null {
+  let image: Tokens.Image | null = null;
+  for (const tok of tokens) {
+    if (tok.type === 'image') {
+      if (image) return null;
+      image = tok as Tokens.Image;
+      continue;
+    }
+    if (tok.type === 'text' || tok.type === 'escape') {
+      const text = (tok as Tokens.Text).text ?? '';
+      if (text.trim() === '') continue;
+      return null;
+    }
+    return null;
+  }
+  return image;
 }
 
 function stripTags(html: string): string {
