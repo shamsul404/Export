@@ -36,7 +36,16 @@
         <span>Export selection only</span>
       </label>
 
-      <button id="export-btn" type="button" class="popup__primary">Export this page</button>
+      <label class="popup__option" id="ai-toggle-row" hidden>
+        <input type="checkbox" id="use-ai" />
+        <span>Enhance with AI</span>
+      </label>
+      <p id="ai-info" class="popup__hint" hidden></p>
+
+      <div class="popup__actions">
+        <button id="export-btn" type="button" class="popup__primary">Export this page</button>
+        <button id="cancel-btn" type="button" class="popup__secondary" disabled>Cancel</button>
+      </div>
       <p id="status" class="popup__status" role="status" aria-live="polite"></p>
       <nav class="popup__footer">
         <a id="open-options" href="#" class="popup__link">Settings</a>

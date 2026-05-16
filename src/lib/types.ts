@@ -120,16 +120,74 @@ export const EXPORT_PRESETS: readonly ExportPreset[] = [
   'code-doc',
 ] as const;
 
+/** AI provider identifiers. 'none' disables the AI layer entirely. */
+export type AIProviderId = 'openrouter' | 'grok';
+export type AIProviderSelection = 'none' | AIProviderId;
+
 /**
- * Stored user settings. Real fields (API keys, model, etc.) land in FEAT-003;
- * we only need a placeholder shape for now so cross-feature imports compile.
+ * AI enhancement modes. Each produces a different system prompt; see
+ * src/lib/ai/pipeline.ts for the exact prompt text.
+ */
+export type AIMode =
+  | 'cleanup'
+  | 'restructure'
+  | 'summarize'
+  | 'rewrite-formal'
+  | 'rewrite-concise';
+
+export const AI_MODES: readonly AIMode[] = [
+  'cleanup',
+  'restructure',
+  'summarize',
+  'rewrite-formal',
+  'rewrite-concise',
+] as const;
+
+/**
+ * Stored user settings.
+ *
+ * `apiKeys` is a partial map; only the entry for the active provider needs
+ * to be populated. `telemetry` is reserved (always false) so future code can
+ * branch on it without a schema migration.
  */
 export type Settings = {
+  provider: AIProviderSelection;
+  apiKeys: {
+    openrouter?: string;
+    grok?: string;
+  };
+  models: {
+    openrouter: string;
+    grok: string;
+  };
   defaultPreset: ExportPreset;
+  ai: {
+    enabled: boolean;
+    mode: AIMode;
+    maxInputChars: number;
+    temperature: number;
+    customSystemPrompt?: string;
+  };
+  /** Reserved. The extension does not collect telemetry. */
+  telemetry: false;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
+  provider: 'none',
+  apiKeys: {},
+  models: {
+    openrouter: '',
+    grok: 'grok-2-latest',
+  },
   defaultPreset: 'article',
+  ai: {
+    enabled: false,
+    mode: 'cleanup',
+    maxInputChars: 12000,
+    temperature: 0.3,
+    customSystemPrompt: undefined,
+  },
+  telemetry: false,
 };
 
 /** Message sent from popup to background to start an export. */
@@ -139,20 +197,35 @@ export type ExportRequest = {
   preset: ExportPreset;
   /** When true, only the user's current selection is exported. */
   selectionOnly?: boolean;
-  /** Reserved for FEAT-003. */
-  useAI: false;
+  /**
+   * When true and a provider is configured, the background runs the AI
+   * enhancement pipeline before building the DOCX. False or omitted exports
+   * raw extracted content.
+   */
+  useAI?: boolean;
 };
 
 /** Final response from background back to popup. */
 export type ExportResult =
-  | { ok: true; filename: string; byteLength: number; selectionFellBack?: boolean }
+  | {
+      ok: true;
+      filename: string;
+      byteLength: number;
+      selectionFellBack?: boolean;
+      /** Free-form note such as `AI: openrouter / claude-3.5-sonnet (cleanup)`. */
+      aiNote?: string;
+    }
   | { ok: false; error: string };
 
 /** Progress events streamed from background to popup during an export. */
 export type ExportProgress =
   | { type: 'EXPORT_PROGRESS'; stage: 'extracting' }
+  | { type: 'EXPORT_PROGRESS'; stage: 'enhancing' }
   | { type: 'EXPORT_PROGRESS'; stage: 'building' }
   | { type: 'EXPORT_PROGRESS'; stage: 'downloading' };
+
+/** Cancel an in-flight export. The background calls AbortController.abort(). */
+export type ExportAbortRequest = { type: 'ABORT' };
 
 /** Messages the content script understands. */
 export type ContentScriptRequest =

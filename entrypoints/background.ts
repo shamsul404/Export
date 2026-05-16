@@ -1,10 +1,22 @@
+import { enhanceContent, shouldEnhance } from '@/lib/ai/pipeline';
+import { AIError } from '@/lib/ai/provider';
 import { buildDocx, makeFilename } from '@/lib/docx/builder';
-import type {
-  ContentScriptRequest,
-  ContentScriptResponse,
-  ExportRequest,
-  ExportResult,
+import { getSettings } from '@/lib/storage/settings';
+import {
+  DEFAULT_SETTINGS,
+  type ContentScriptRequest,
+  type ContentScriptResponse,
+  type ExportRequest,
+  type ExportResult,
+  type Settings,
 } from '@/lib/types';
+
+/**
+ * Lightweight registry of in-flight exports so an ABORT message from the
+ * popup can find the right AbortController. Keyed by tab id since the popup
+ * always knows the active tab and only one export per tab can be in flight.
+ */
+const inFlight = new Map<number, AbortController>();
 
 export default defineBackground(() => {
   // eslint-disable-next-line no-console
@@ -19,7 +31,14 @@ export default defineBackground(() => {
     if (!message || typeof message !== 'object' || !('type' in message)) {
       return false;
     }
-    if ((message as { type: string }).type !== 'EXPORT') {
+    const type = (message as { type: string }).type;
+    if (type === 'ABORT') {
+      const tabId = (message as { tabId?: number }).tabId;
+      const handled = abortInFlight(typeof tabId === 'number' ? tabId : null);
+      sendResponse({ ok: handled });
+      return false;
+    }
+    if (type !== 'EXPORT') {
       sendResponse({ ok: false, error: 'unknown_message' });
       return false;
     }
@@ -38,6 +57,25 @@ async function handleExport(req: ExportRequest): Promise<ExportResult> {
     return { ok: false, error: 'no_tab' };
   }
 
+  // Replace any prior controller for the tab; a stale export is implicitly
+  // cancelled when a new one starts.
+  inFlight.get(req.tabId)?.abort();
+  const controller = new AbortController();
+  inFlight.set(req.tabId, controller);
+  const startedAt = Date.now();
+
+  try {
+    return await runExport(req, controller.signal);
+  } finally {
+    if (inFlight.get(req.tabId) === controller) {
+      inFlight.delete(req.tabId);
+    }
+    // eslint-disable-next-line no-console
+    console.log(`export tab=${req.tabId} elapsed=${Date.now() - startedAt}ms`);
+  }
+}
+
+async function runExport(req: ExportRequest, signal: AbortSignal): Promise<ExportResult> {
   postProgress('extracting');
 
   let tab: chrome.tabs.Tab;
@@ -82,10 +120,31 @@ async function handleExport(req: ExportRequest): Promise<ExportResult> {
   }
 
   const content = extractResponse.content;
-  const blocks = extractResponse.blocks;
+  let blocks = extractResponse.blocks;
   if (!content.textContent || content.textContent.trim().length === 0) {
     return { ok: false, error: 'No readable content found on this page.' };
   }
+
+  if (signal.aborted) return { ok: false, error: 'cancelled' };
+
+  let aiNote: string | undefined;
+  const settings = await loadSettings();
+  if (req.useAI && shouldEnhance(settings)) {
+    postProgress('enhancing');
+    try {
+      const enhanced = await enhanceContent(content, blocks, settings, signal);
+      blocks = enhanced.blocks;
+      aiNote = enhanced.notes;
+    } catch (err) {
+      if (err instanceof AIError && err.kind === 'aborted') {
+        return { ok: false, error: 'cancelled' };
+      }
+      const message = err instanceof Error ? err.message : String(err);
+      return { ok: false, error: `ai_failed: ${message}` };
+    }
+  }
+
+  if (signal.aborted) return { ok: false, error: 'cancelled' };
 
   postProgress('building');
 
@@ -96,6 +155,8 @@ async function handleExport(req: ExportRequest): Promise<ExportResult> {
     const error = err instanceof Error ? err.message : String(err);
     return { ok: false, error: `build_failed: ${error}` };
   }
+
+  if (signal.aborted) return { ok: false, error: 'cancelled' };
 
   postProgress('downloading');
 
@@ -112,7 +173,34 @@ async function handleExport(req: ExportRequest): Promise<ExportResult> {
     filename,
     byteLength: bytes.byteLength,
     selectionFellBack: content.selectionFellBack === true ? true : undefined,
+    aiNote,
   };
+}
+
+async function loadSettings(): Promise<Settings> {
+  try {
+    return await getSettings();
+  } catch {
+    // Storage failure is not fatal: we just skip AI and export the raw page.
+    return DEFAULT_SETTINGS;
+  }
+}
+
+function abortInFlight(tabId: number | null): boolean {
+  if (tabId === null) {
+    let any = false;
+    for (const controller of inFlight.values()) {
+      controller.abort();
+      any = true;
+    }
+    inFlight.clear();
+    return any;
+  }
+  const controller = inFlight.get(tabId);
+  if (!controller) return false;
+  controller.abort();
+  inFlight.delete(tabId);
+  return true;
 }
 
 function isInjectableUrl(url: string | undefined): boolean {
@@ -191,7 +279,7 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function postProgress(stage: 'extracting' | 'building' | 'downloading'): void {
+function postProgress(stage: 'extracting' | 'enhancing' | 'building' | 'downloading'): void {
   // The popup listens via chrome.runtime.onMessage; ignore failures since the
   // popup may already be closed.
   try {

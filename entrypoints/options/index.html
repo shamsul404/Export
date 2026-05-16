@@ -8,10 +8,251 @@
   </head>
   <body>
     <main class="options" aria-labelledby="options-title">
-      <h1 id="options-title" class="options__title">Export DOCX Settings</h1>
-      <p class="options__note" role="note">
-        Settings will be added in a later update. This page is a placeholder.
-      </p>
+      <header class="options__header">
+        <h1 id="options-title" class="options__title" tabindex="-1">Export DOCX Settings</h1>
+        <p class="options__subtitle">
+          Configure presets and (optionally) connect an AI provider to enhance exports.
+        </p>
+      </header>
+
+      <form id="settings-form" class="options__form" novalidate>
+        <fieldset class="options__group" aria-describedby="provider-help">
+          <legend>AI provider</legend>
+          <p id="provider-help" class="options__hint">
+            Choose <strong>None</strong> to keep exports purely local. AI requests are only ever
+            sent to the provider you choose, over HTTPS.
+          </p>
+          <label class="options__radio">
+            <input type="radio" name="provider" value="none" checked />
+            <span>None (local export only)</span>
+          </label>
+          <label class="options__radio">
+            <input type="radio" name="provider" value="openrouter" />
+            <span>OpenRouter</span>
+          </label>
+          <label class="options__radio">
+            <input type="radio" name="provider" value="grok" />
+            <span>xAI Grok</span>
+          </label>
+        </fieldset>
+
+        <fieldset class="options__group" data-provider-section="openrouter" hidden>
+          <legend>OpenRouter</legend>
+          <label class="options__field">
+            <span>API key</span>
+            <span class="options__inputrow">
+              <input
+                type="password"
+                id="openrouter-key"
+                autocomplete="off"
+                spellcheck="false"
+                aria-describedby="openrouter-key-help openrouter-key-error"
+              />
+              <button
+                type="button"
+                class="options__toggle"
+                data-toggle-for="openrouter-key"
+                aria-pressed="false"
+              >
+                Show
+              </button>
+            </span>
+            <span id="openrouter-key-help" class="options__hint">
+              Get a key at
+              <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer noopener"
+                >openrouter.ai/keys</a
+              >. Stored only in <code>chrome.storage.local</code>.
+            </span>
+            <span id="openrouter-key-error" class="options__error" role="alert" hidden></span>
+          </label>
+          <label class="options__field">
+            <span>Model</span>
+            <span class="options__inputrow">
+              <select id="openrouter-model" aria-describedby="openrouter-model-help"></select>
+              <button
+                type="button"
+                class="options__refresh"
+                data-refresh-for="openrouter"
+              >
+                Refresh models
+              </button>
+            </span>
+            <input
+              type="text"
+              id="openrouter-model-override"
+              placeholder="Or type a model id (e.g. anthropic/claude-3.5-sonnet)"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Custom OpenRouter model id"
+            />
+            <span id="openrouter-model-help" class="options__hint">
+              The text override wins over the dropdown when set.
+            </span>
+            <span class="options__status" data-status-for="openrouter"></span>
+          </label>
+        </fieldset>
+
+        <fieldset class="options__group" data-provider-section="grok" hidden>
+          <legend>xAI Grok</legend>
+          <label class="options__field">
+            <span>API key</span>
+            <span class="options__inputrow">
+              <input
+                type="password"
+                id="grok-key"
+                autocomplete="off"
+                spellcheck="false"
+                aria-describedby="grok-key-help grok-key-error"
+              />
+              <button
+                type="button"
+                class="options__toggle"
+                data-toggle-for="grok-key"
+                aria-pressed="false"
+              >
+                Show
+              </button>
+            </span>
+            <span id="grok-key-help" class="options__hint">
+              Get a key at
+              <a href="https://x.ai/api" target="_blank" rel="noreferrer noopener">x.ai/api</a>.
+              Stored only in <code>chrome.storage.local</code>.
+            </span>
+            <span id="grok-key-error" class="options__error" role="alert" hidden></span>
+          </label>
+          <label class="options__field">
+            <span>Model</span>
+            <span class="options__inputrow">
+              <select id="grok-model" aria-describedby="grok-model-help"></select>
+              <button type="button" class="options__refresh" data-refresh-for="grok">
+                Refresh models
+              </button>
+            </span>
+            <input
+              type="text"
+              id="grok-model-override"
+              placeholder="Or type a model id (e.g. grok-2-latest)"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Custom Grok model id"
+            />
+            <span id="grok-model-help" class="options__hint">
+              The text override wins over the dropdown when set.
+            </span>
+            <span class="options__status" data-status-for="grok"></span>
+          </label>
+        </fieldset>
+
+        <fieldset class="options__group">
+          <legend>Default preset</legend>
+          <label class="options__radio">
+            <input type="radio" name="defaultPreset" value="article" checked />
+            <span>Article</span>
+          </label>
+          <label class="options__radio">
+            <input type="radio" name="defaultPreset" value="report" />
+            <span>Report</span>
+          </label>
+          <label class="options__radio">
+            <input type="radio" name="defaultPreset" value="transcript" />
+            <span>Transcript</span>
+          </label>
+          <label class="options__radio">
+            <input type="radio" name="defaultPreset" value="code-doc" />
+            <span>Code Doc</span>
+          </label>
+        </fieldset>
+
+        <fieldset class="options__group">
+          <legend>AI enhancement</legend>
+          <label class="options__field options__field--inline">
+            <input type="checkbox" id="ai-enabled" />
+            <span>Enable AI enhancement by default</span>
+          </label>
+
+          <fieldset class="options__nested" aria-labelledby="ai-mode-label">
+            <legend id="ai-mode-label" class="options__sublegend">Mode</legend>
+            <label class="options__radio">
+              <input type="radio" name="aiMode" value="cleanup" checked />
+              <span>Cleanup (preserve meaning, fix scrape artifacts)</span>
+            </label>
+            <label class="options__radio">
+              <input type="radio" name="aiMode" value="restructure" />
+              <span>Restructure (executive summary + clean H1/H2/H3)</span>
+            </label>
+            <label class="options__radio">
+              <input type="radio" name="aiMode" value="summarize" />
+              <span>Summarize (~30% length, preserve citations)</span>
+            </label>
+            <label class="options__radio">
+              <input type="radio" name="aiMode" value="rewrite-formal" />
+              <span>Rewrite: formal tone</span>
+            </label>
+            <label class="options__radio">
+              <input type="radio" name="aiMode" value="rewrite-concise" />
+              <span>Rewrite: concise (~60% length)</span>
+            </label>
+          </fieldset>
+
+          <label class="options__field">
+            <span>Max input characters</span>
+            <input
+              type="number"
+              id="ai-max-input"
+              min="500"
+              max="200000"
+              step="500"
+              value="12000"
+              aria-describedby="ai-max-input-help"
+            />
+            <span id="ai-max-input-help" class="options__hint">
+              Longer inputs cost more tokens. Defaults to 12000.
+            </span>
+          </label>
+
+          <label class="options__field">
+            <span>
+              Temperature
+              <output id="ai-temp-output" for="ai-temp">0.30</output>
+            </span>
+            <input
+              type="range"
+              id="ai-temp"
+              min="0"
+              max="1.5"
+              step="0.05"
+              value="0.3"
+              aria-describedby="ai-temp-help"
+            />
+            <span id="ai-temp-help" class="options__hint">
+              Lower values are more deterministic; higher values introduce more variation.
+            </span>
+          </label>
+
+          <label class="options__field">
+            <span>Custom system prompt (optional)</span>
+            <textarea
+              id="ai-custom-prompt"
+              rows="4"
+              placeholder="Appended to the mode prompt. Leave empty for the default behavior."
+            ></textarea>
+          </label>
+        </fieldset>
+
+        <div class="options__actions">
+          <button type="submit" class="options__primary" id="save-btn">Save settings</button>
+          <span id="save-toast" class="options__toast" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+
+      <footer class="options__footer">
+        <p>
+          API keys never appear in extension logs. The extension makes no telemetry calls.
+          See the
+          <a href="https://github.com/" target="_blank" rel="noreferrer noopener">README</a>
+          for details.
+        </p>
+      </footer>
     </main>
     <script type="module" src="./main.ts"></script>
   </body>

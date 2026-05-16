@@ -1,10 +1,15 @@
-import type {
-  ExportPreset,
-  ExportProgress,
-  ExportRequest,
-  ExportResult,
+import { activeApiKey, activeModel, getSettings } from '@/lib/storage/settings';
+import {
+  EXPORT_PRESETS,
+  type ExportPreset,
+  type ExportProgress,
+  type ExportRequest,
+  type ExportResult,
+  type Settings,
 } from '@/lib/types';
-import { EXPORT_PRESETS } from '@/lib/types';
+
+let currentSettings: Settings | null = null;
+let activeTabId: number | null = null;
 
 function setStatus(message: string, kind: 'info' | 'error' | 'success' = 'info'): void {
   const status = document.getElementById('status');
@@ -33,6 +38,11 @@ function selectionOnly(): boolean {
   return cb instanceof HTMLInputElement ? cb.checked : false;
 }
 
+function aiEnabledByUser(): boolean {
+  const cb = document.getElementById('use-ai');
+  return cb instanceof HTMLInputElement ? cb.checked : false;
+}
+
 async function getActiveTabId(): Promise<number | null> {
   const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
   const tab = tabs[0];
@@ -43,6 +53,8 @@ function progressMessage(stage: ExportProgress['stage']): string {
   switch (stage) {
     case 'extracting':
       return 'Extracting page content…';
+    case 'enhancing':
+      return 'Enhancing with AI…';
     case 'building':
       return 'Building DOCX…';
     case 'downloading':
@@ -66,48 +78,96 @@ function listenForProgress(): () => void {
   return () => chrome.runtime.onMessage.removeListener(handler);
 }
 
-async function runExport(button: HTMLButtonElement): Promise<void> {
-  button.disabled = true;
+function applySettingsToUi(settings: Settings): void {
+  // Default preset.
+  const preset = settings.defaultPreset;
+  const radio = document.querySelector<HTMLInputElement>(
+    `input[name="preset"][value="${preset}"]`,
+  );
+  if (radio) radio.checked = true;
+
+  // AI toggle visibility + initial value.
+  const aiRow = document.getElementById('ai-toggle-row');
+  const aiInfo = document.getElementById('ai-info');
+  const aiCheckbox = document.getElementById('use-ai');
+  const providerConfigured =
+    settings.provider !== 'none' && Boolean(activeApiKey(settings)) && Boolean(activeModel(settings));
+
+  if (aiRow) aiRow.hidden = !providerConfigured;
+  if (aiInfo) aiInfo.hidden = !providerConfigured;
+  if (aiCheckbox instanceof HTMLInputElement) {
+    aiCheckbox.checked = providerConfigured && settings.ai.enabled;
+  }
+  if (aiInfo && providerConfigured) {
+    aiInfo.textContent = `Provider: ${settings.provider} · Model: ${activeModel(settings)} · Mode: ${settings.ai.mode}`;
+  }
+}
+
+function setBusy(busy: boolean): void {
+  const exportBtn = document.getElementById('export-btn');
+  const cancelBtn = document.getElementById('cancel-btn');
+  if (exportBtn instanceof HTMLButtonElement) exportBtn.disabled = busy;
+  if (cancelBtn instanceof HTMLButtonElement) cancelBtn.disabled = !busy;
+}
+
+async function runExport(): Promise<void> {
+  setBusy(true);
   setStatus('Preparing…');
   const stopProgress = listenForProgress();
   try {
-    const tabId = await getActiveTabId();
-    if (tabId == null) {
+    if (activeTabId == null) activeTabId = await getActiveTabId();
+    if (activeTabId == null) {
       setStatus('No active tab.', 'error');
       return;
     }
     const request: ExportRequest = {
       type: 'EXPORT',
-      tabId,
+      tabId: activeTabId,
       preset: selectedPreset(),
       selectionOnly: selectionOnly(),
-      useAI: false,
+      useAI: aiEnabledByUser(),
     };
     const result: ExportResult = await chrome.runtime.sendMessage(request);
     if (!result || result.ok === false) {
       const msg = result && result.ok === false ? result.error : 'Export failed.';
-      setStatus(msg, 'error');
+      setStatus(msg === 'cancelled' ? 'Export cancelled.' : msg, 'error');
       return;
     }
     const sizeKb = (result.byteLength / 1024).toFixed(1);
     const note = result.selectionFellBack
       ? ' (no selection found, exported full page)'
       : '';
-    setStatus(`Saved ${result.filename} (${sizeKb} KB)${note}`, 'success');
+    const aiNote = result.aiNote ? ` · ${result.aiNote}` : '';
+    setStatus(`Saved ${result.filename} (${sizeKb} KB)${note}${aiNote}`, 'success');
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     setStatus(`Export failed: ${message}`, 'error');
   } finally {
     stopProgress();
-    button.disabled = false;
+    setBusy(false);
   }
 }
 
-function init(): void {
-  const button = document.getElementById('export-btn');
-  if (button instanceof HTMLButtonElement) {
-    button.addEventListener('click', () => {
-      void runExport(button);
+function requestAbort(): void {
+  if (activeTabId == null) return;
+  try {
+    chrome.runtime.sendMessage({ type: 'ABORT', tabId: activeTabId });
+  } catch {
+    /* background may already have responded */
+  }
+}
+
+async function init(): Promise<void> {
+  const exportBtn = document.getElementById('export-btn');
+  if (exportBtn instanceof HTMLButtonElement) {
+    exportBtn.addEventListener('click', () => {
+      void runExport();
+    });
+  }
+  const cancelBtn = document.getElementById('cancel-btn');
+  if (cancelBtn instanceof HTMLButtonElement) {
+    cancelBtn.addEventListener('click', () => {
+      requestAbort();
     });
   }
 
@@ -115,12 +175,20 @@ function init(): void {
   if (optionsLink) {
     optionsLink.addEventListener('click', openOptions);
   }
+
+  try {
+    currentSettings = await getSettings();
+    applySettingsToUi(currentSettings);
+  } catch {
+    /* defaults already in markup */
+  }
+  activeTabId = await getActiveTabId();
 }
 
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', init);
+  document.addEventListener('DOMContentLoaded', () => void init());
 } else {
-  init();
+  void init();
 }
 
 export {};

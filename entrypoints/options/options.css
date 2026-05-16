@@ -2,6 +2,10 @@
   color-scheme: light dark;
 }
 
+* {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
   font-family:
@@ -17,7 +21,7 @@ body {
 }
 
 .options {
-  max-width: 720px;
+  max-width: 760px;
   margin: 32px auto;
   padding: 24px;
   background: #ffffff;
@@ -25,13 +29,225 @@ body {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
+.options__header {
+  margin-bottom: 16px;
+  border-bottom: 1px solid #e5e7eb;
+  padding-bottom: 12px;
+}
+
 .options__title {
-  margin: 0 0 12px 0;
+  margin: 0 0 4px 0;
   font-size: 22px;
   font-weight: 600;
 }
 
-.options__note {
+.options__subtitle {
   margin: 0;
+  color: #4b5563;
+}
+
+.options__form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.options__group {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 12px 16px 16px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.options__group legend {
+  padding: 0 6px;
+  font-weight: 600;
+  font-size: 14px;
+  color: #1f2937;
+}
+
+.options__nested {
+  border: 1px dashed #d1d5db;
+  border-radius: 6px;
+  padding: 8px 12px 12px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.options__sublegend {
+  padding: 0 6px;
+  font-weight: 600;
+  font-size: 13px;
+  color: #374151;
+}
+
+.options__radio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.options__radio input,
+.options__field input[type='checkbox'] {
+  margin: 0;
+}
+
+.options__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.options__field--inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.options__field > span:first-child {
+  font-weight: 500;
+  color: #1f2937;
+}
+
+.options__inputrow {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.options__inputrow input,
+.options__inputrow select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.options__field input[type='text'],
+.options__field input[type='password'],
+.options__field input[type='number'],
+.options__field select,
+.options__field textarea {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid #d4d4d8;
+  border-radius: 6px;
+  background: #ffffff;
+  color: inherit;
+}
+
+.options__field input[type='range'] {
+  width: 100%;
+}
+
+.options__field textarea {
+  resize: vertical;
+  min-height: 72px;
+}
+
+.options__field input:focus-visible,
+.options__field select:focus-visible,
+.options__field textarea:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 1px;
+}
+
+.options__hint {
+  font-size: 12px;
+  color: #4b5563;
+  margin: 0;
+}
+
+.options__error {
+  font-size: 12px;
+  color: #b91c1c;
+  margin: 0;
+}
+
+.options__status {
+  font-size: 12px;
+  color: #4b5563;
+  min-height: 1.2em;
+}
+
+.options__status[data-kind='error'] {
+  color: #b91c1c;
+}
+
+.options__status[data-kind='success'] {
+  color: #047857;
+}
+
+.options__toggle,
+.options__refresh {
+  appearance: none;
+  border: 1px solid #d4d4d8;
+  background: #f9fafb;
+  color: #1f2937;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.options__toggle:hover,
+.options__refresh:hover:not(:disabled) {
+  background: #f3f4f6;
+}
+
+.options__refresh:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.options__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.options__primary {
+  appearance: none;
+  border: 1px solid #2563eb;
+  background: #2563eb;
+  color: #ffffff;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.options__primary:hover {
+  background: #1d4ed8;
+}
+
+.options__primary:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+.options__toast {
+  font-size: 13px;
+  color: #047857;
+  min-height: 1.2em;
+}
+
+.options__toast[data-kind='error'] {
+  color: #b91c1c;
+}
+
+.options__footer {
+  margin-top: 24px;
+  border-top: 1px solid #e5e7eb;
+  padding-top: 12px;
+  font-size: 12px;
   color: #4b5563;
 }
