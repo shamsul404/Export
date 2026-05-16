@@ -35,17 +35,26 @@ function lastCall(spy: FetchSpy): { url: string; init: RequestInit } {
 let consoleSpy: ReturnType<typeof vi.spyOn>;
 let consoleErrSpy: ReturnType<typeof vi.spyOn>;
 let consoleWarnSpy: ReturnType<typeof vi.spyOn>;
+let consoleInfoSpy: ReturnType<typeof vi.spyOn>;
+let consoleDebugSpy: ReturnType<typeof vi.spyOn>;
+let consoleTraceSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
   consoleErrSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  consoleInfoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+  consoleDebugSpy = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+  consoleTraceSpy = vi.spyOn(console, 'trace').mockImplementation(() => undefined);
 });
 
 afterEach(() => {
   consoleSpy.mockRestore();
   consoleErrSpy.mockRestore();
   consoleWarnSpy.mockRestore();
+  consoleInfoSpy.mockRestore();
+  consoleDebugSpy.mockRestore();
+  consoleTraceSpy.mockRestore();
 });
 
 function assertNoKeyLeaked(...spies: ReturnType<typeof vi.spyOn>[]): void {
@@ -174,6 +183,13 @@ describe('GrokClient', () => {
     }
     expect(caught).toBeInstanceOf(AIError);
     expect((caught as AIError).message).not.toContain(SECRET_KEY);
-    assertNoKeyLeaked(consoleSpy, consoleErrSpy, consoleWarnSpy);
+    assertNoKeyLeaked(
+      consoleSpy,
+      consoleErrSpy,
+      consoleWarnSpy,
+      consoleInfoSpy,
+      consoleDebugSpy,
+      consoleTraceSpy,
+    );
   });
 });

@@ -10,15 +10,20 @@
  * Failure handling: any AIError is rethrown so the background can surface
  * it to the popup. Aborts also surface as the typed `AbortError` (an
  * `AIError` with `kind === 'aborted'`).
+ *
+ * The model's reply is parsed without a Document. The pipeline runs in the
+ * MV3 service worker context, where `globalThis.document` is undefined; we
+ * use `marked.lexer` + a token-walking adapter (see `markdownToBlocks.ts`)
+ * to convert directly into our `StructuredBlock` IR.
  */
 
 import { marked } from 'marked';
 
 import { getProvider, type GetProviderOptions } from '@/lib/ai/factory';
+import { markdownTokensToBlocks } from '@/lib/ai/markdownToBlocks';
 import { systemPromptForMode } from '@/lib/ai/prompts';
 import type { AIProvider, AIResponse } from '@/lib/ai/provider';
 import { blocksToMarkdown, truncateForModel } from '@/lib/ai/serialize';
-import { htmlToBlocks } from '@/lib/extraction/htmlToBlocks';
 import { activeApiKey, activeModel } from '@/lib/storage/settings';
 import type {
   ExtractedContent,
@@ -37,12 +42,6 @@ export type EnhanceResult = {
 export type EnhanceOptions = GetProviderOptions & {
   /** Inject a provider directly (used by tests). */
   provider?: AIProvider | null;
-  /**
-   * Document used by `htmlToBlocks` to parse the model's markdown response.
-   * Defaults to the ambient `globalThis.document` (jsdom in tests, the
-   * extension's offscreen / popup DOM at runtime).
-   */
-  doc?: Document;
 };
 
 /**
@@ -72,10 +71,6 @@ export async function enhanceContent(
   if (!model) {
     return { blocks };
   }
-  // Touching activeApiKey ensures the redaction discipline is enforced even
-  // if a future change skips the factory: we never pass the key into prompt
-  // text or notes.
-  void activeApiKey(settings);
 
   const markdown = blocksToMarkdown(blocks);
   const trimmed = truncateForModel(markdown, settings.ai.maxInputChars);
@@ -90,8 +85,8 @@ export async function enhanceContent(
     signal,
   });
 
-  const html = await renderMarkdown(response.text);
-  const newBlocks = htmlToBlocks(html, options.doc ?? globalThis.document);
+  const tokens = marked.lexer(response.text);
+  const newBlocks = markdownTokensToBlocks(tokens);
   if (newBlocks.length === 0) {
     // If the model returned something the parser cannot understand, prefer
     // leaving the original document intact over shipping an empty DOCX.
@@ -123,11 +118,6 @@ function buildUserPrompt(content: ExtractedContent, markdown: string): string {
   if (content.url) meta.push(`URL: ${content.url}`);
   const header = meta.length > 0 ? `${meta.join('\n')}\n\n---\n\n` : '';
   return `${header}${markdown}`;
-}
-
-async function renderMarkdown(md: string): Promise<string> {
-  const result = await marked.parse(md);
-  return typeof result === 'string' ? result : String(result);
 }
 
 function noteForModel(

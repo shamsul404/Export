@@ -121,6 +121,38 @@ describe('settings storage', () => {
     expect(activeApiKey(off)).toBeUndefined();
     expect(activeModel(off)).toBe('');
   });
+
+  it('clears a stored API key when the partial sends an empty string', async () => {
+    // Save a key, then send an empty string and confirm the stored key is
+    // removed. This is the path the options UI takes when the user clears
+    // the masked input field.
+    await setSettings({
+      provider: 'openrouter',
+      apiKeys: { openrouter: 'sk-old' },
+    });
+    const cleared = await setSettings({ apiKeys: { openrouter: '' } });
+    expect(cleared.apiKeys.openrouter).toBeUndefined();
+    const reread = await getSettings();
+    expect(reread.apiKeys.openrouter).toBeUndefined();
+  });
+
+  it('clears a key when the partial sends whitespace only', async () => {
+    await setSettings({
+      provider: 'grok',
+      apiKeys: { grok: 'xai-old' },
+    });
+    const cleared = await setSettings({ apiKeys: { grok: '   ' } });
+    expect(cleared.apiKeys.grok).toBeUndefined();
+  });
+
+  it('preserves a stored key when the partial omits the apiKeys entry', async () => {
+    await setSettings({
+      provider: 'openrouter',
+      apiKeys: { openrouter: 'sk-keep' },
+    });
+    const after = await setSettings({ ai: { enabled: true } });
+    expect(after.apiKeys.openrouter).toBe('sk-keep');
+  });
 });
 
 describe('redact', () => {

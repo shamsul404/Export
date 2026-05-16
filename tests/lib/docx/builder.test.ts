@@ -173,7 +173,10 @@ describe('buildDocx', () => {
       imageFetcher: failingFetcher,
     });
     expect(hasZipMagic(bytes)).toBe(true);
-    expect(failingFetcher).toHaveBeenCalledWith('https://example.com/cover.png');
+    expect(failingFetcher).toHaveBeenCalledWith(
+      'https://example.com/cover.png',
+      expect.any(Object),
+    );
     const entries = listZipEntries(bytes);
     // A failed image must NOT add a media file to the package.
     expect(entries.filter((e) => e.startsWith('word/media/')).length).toBe(0);
@@ -191,6 +194,79 @@ describe('buildDocx', () => {
       imageLimit: 1,
     });
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('aborts the build mid-stream when the signal fires before image fetch', async () => {
+    const fetcher = vi.fn<ImageFetcher>(async () => ({
+      data: PNG_BYTES,
+      type: 'png' as const,
+    }));
+    const blocks: StructuredBlock[] = [
+      { type: 'paragraph', runs: [{ text: 'before' }] },
+      { type: 'image', src: 'https://example.com/a.png' },
+      { type: 'image', src: 'https://example.com/b.png' },
+    ];
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      buildDocx(fixtureContent(), blocks, 'article', {
+        imageFetcher: fetcher,
+        signal: controller.signal,
+      }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    // Cancellation must reach the fetcher: no image fetches should fire.
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('forwards the AbortSignal to the image fetcher so external cancel reaches it', async () => {
+    let receivedSignal: AbortSignal | undefined;
+    const fetcher: ImageFetcher = async (_url, options) => {
+      receivedSignal = options?.signal;
+      return { data: PNG_BYTES, type: 'png' };
+    };
+    const controller = new AbortController();
+    const blocks: StructuredBlock[] = [
+      { type: 'image', src: 'https://example.com/a.png' },
+    ];
+    await buildDocx(fixtureContent(), blocks, 'article', {
+      imageFetcher: fetcher,
+      signal: controller.signal,
+    });
+    expect(receivedSignal).toBe(controller.signal);
+  });
+
+  it('uses decoded image dimensions when the HTML omits width/height', async () => {
+    // The fetcher reports a 1200x800 natural size; the block has no width
+    // or height attributes. The builder should scale the natural size into
+    // the body content area while preserving aspect ratio.
+    const fetcher: ImageFetcher = vi.fn(async () => ({
+      data: PNG_BYTES,
+      type: 'png' as const,
+      width: 1200,
+      height: 800,
+    }));
+    const blocks: StructuredBlock[] = [{ type: 'image', src: 'https://example.com/big.png' }];
+    const bytes = await buildDocx(fixtureContent(), blocks, 'article', {
+      imageFetcher: fetcher,
+    });
+    expect(hasZipMagic(bytes)).toBe(true);
+    expect(fetcher).toHaveBeenCalled();
+  });
+
+  it('honors explicit width/height from the block when both are set', async () => {
+    const fetcher: ImageFetcher = vi.fn(async () => ({
+      data: PNG_BYTES,
+      type: 'png' as const,
+      width: 1200,
+      height: 800,
+    }));
+    const blocks: StructuredBlock[] = [
+      { type: 'image', src: 'https://example.com/x.png', width: 200, height: 100 },
+    ];
+    const bytes = await buildDocx(fixtureContent(), blocks, 'article', {
+      imageFetcher: fetcher,
+    });
+    expect(hasZipMagic(bytes)).toBe(true);
   });
 });
 

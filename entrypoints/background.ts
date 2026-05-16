@@ -150,8 +150,11 @@ async function runExport(req: ExportRequest, signal: AbortSignal): Promise<Expor
 
   let bytes: Uint8Array;
   try {
-    bytes = await buildDocx(content, blocks, req.preset);
+    bytes = await buildDocx(content, blocks, req.preset, { signal });
   } catch (err) {
+    if (isAbortError(err) || signal.aborted) {
+      return { ok: false, error: 'cancelled' };
+    }
     const error = err instanceof Error ? err.message : String(err);
     return { ok: false, error: `build_failed: ${error}` };
   }
@@ -161,11 +164,24 @@ async function runExport(req: ExportRequest, signal: AbortSignal): Promise<Expor
   postProgress('downloading');
 
   const filename = makeFilename(content.title, content.capturedAt);
+  // Final check immediately before invoking the platform download API.
+  // `chrome.downloads.download` cannot be revoked once it returns a download
+  // id, so we accept that a Cancel that lands between this check and the
+  // call may still produce a saved file.
+  if (signal.aborted) {
+    return { ok: false, error: 'cancelled' };
+  }
   try {
     await downloadBytes(bytes, filename);
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
     return { ok: false, error: `download_failed: ${error}` };
+  }
+
+  if (signal.aborted) {
+    // The download was already triggered; surface a specific message so the
+    // popup can tell the user the file may have been saved despite Cancel.
+    return { ok: false, error: 'cancelled_after_download' };
   }
 
   return {
@@ -206,6 +222,14 @@ function abortInFlight(tabId: number | null): boolean {
 function isInjectableUrl(url: string | undefined): boolean {
   if (!url) return false;
   return /^(https?|file|ftp):/i.test(url);
+}
+
+function isAbortError(err: unknown): boolean {
+  if (err instanceof DOMException && err.name === 'AbortError') return true;
+  if (err && typeof err === 'object' && 'name' in err) {
+    return (err as { name?: string }).name === 'AbortError';
+  }
+  return false;
 }
 
 async function sendToTab(

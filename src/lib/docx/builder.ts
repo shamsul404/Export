@@ -138,6 +138,14 @@ export type BuildDocxOptions = {
   imageFetcher?: ImageFetcher;
   /** Cap on embedded images. */
   imageLimit?: number;
+  /**
+   * External cancellation signal. Forwarded into the image fetcher so the
+   * popup's Cancel button aborts in-flight image requests instead of waiting
+   * for each per-image timeout. Building the DOCX itself is a synchronous
+   * operation in `docx`'s `Packer.toBuffer`, so the signal mainly gates the
+   * image-fetch loop and the final pack step.
+   */
+  signal?: AbortSignal;
 };
 
 /**
@@ -153,6 +161,7 @@ export async function buildDocx(
   const style = PRESET_STYLES[preset];
   const fetcher = options.imageFetcher ?? defaultImageFetcher;
   const imageLimit = options.imageLimit ?? DEFAULT_IMAGE_LIMIT;
+  const signal = options.signal;
 
   const headerCounters = [0, 0, 0, 0, 0, 0];
   let imagesEmbedded = 0;
@@ -161,6 +170,7 @@ export async function buildDocx(
 
   const bodyChildren: (Paragraph | Table)[] = [];
   for (const block of blocks) {
+    if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
     const rendered = await renderBlock(block, style, {
       fetcher,
       headerCounters,
@@ -168,6 +178,7 @@ export async function buildDocx(
       onImageEmbedded: () => {
         imagesEmbedded += 1;
       },
+      signal,
     });
     for (const r of rendered) bodyChildren.push(r);
   }
@@ -341,6 +352,7 @@ type RenderContext = {
   headerCounters: number[];
   remainingImages: () => number;
   onImageEmbedded: () => void;
+  signal?: AbortSignal;
 };
 
 async function renderBlock(
@@ -541,7 +553,12 @@ async function renderImage(
   const remaining = ctx.remainingImages();
   let fetched: FetchedImage | null = null;
   if (remaining > 0 && block.src) {
-    fetched = await ctx.fetcher(block.src);
+    if (ctx.signal?.aborted) {
+      // Skip the fetch entirely on cancel; the image falls back to alt text
+      // below.
+    } else {
+      fetched = await ctx.fetcher(block.src, { signal: ctx.signal });
+    }
   }
   if (fetched) {
     ctx.onImageEmbedded();
@@ -579,13 +596,41 @@ async function renderImage(
 
 function imageTransformation(
   block: ImageBlock,
-  _fetched: FetchedImage,
+  fetched: FetchedImage,
 ): { width: number; height: number } {
+  // 1) Honor explicit width/height from the HTML, clamped to a reasonable
+  //    range so we don't blow past the page margins.
+  // 2) Otherwise, prefer the dimensions decoded from the bytes themselves.
+  // 3) Otherwise, fall back to a 480x320 placeholder.
   const fallbackWidth = 480;
   const fallbackHeight = 320;
-  const w = clamp(block.width ?? fallbackWidth, 64, 600);
-  const h = clamp(block.height ?? fallbackHeight, 48, 800);
-  return { width: w, height: h };
+  const decodedW = fetched.width;
+  const decodedH = fetched.height;
+  const explicitW = block.width;
+  const explicitH = block.height;
+
+  let width: number;
+  let height: number;
+  if (explicitW && explicitH) {
+    width = explicitW;
+    height = explicitH;
+  } else if (decodedW && decodedH) {
+    // Scale the natural dimensions into the body content area while
+    // preserving aspect ratio. The previous behavior clamped width and
+    // height independently, which deformed images whose natural aspect
+    // ratio didn't match the bounds.
+    const targetMaxW = explicitW ?? 600;
+    const ratio = decodedW > targetMaxW ? targetMaxW / decodedW : 1;
+    width = Math.round(decodedW * ratio);
+    height = Math.round(decodedH * ratio);
+  } else {
+    width = explicitW ?? fallbackWidth;
+    height = explicitH ?? fallbackHeight;
+  }
+  return {
+    width: clamp(width, 64, 600),
+    height: clamp(height, 48, 800),
+  };
 }
 
 function clamp(value: number, min: number, max: number): number {

@@ -107,6 +107,28 @@ describe('enhanceContent', () => {
     expect(result.notes).toMatch(/AI: openrouter \/ openai\/gpt-4o \(cleanup\)/);
   });
 
+  it('runs without globalThis.document (service worker shape)', async () => {
+    // The AI pipeline runs in the MV3 service worker, where `document` is
+    // undefined. Delete the jsdom-provided global for this test to prove the
+    // path no longer needs a Document.
+    const original = (globalThis as { document?: Document }).document;
+    delete (globalThis as { document?: Document }).document;
+    try {
+      const provider = new StubProvider('# Worker Title\n\nA worker paragraph.');
+      const result = await enhanceContent(
+        fixtureContent(),
+        fixtureBlocks(),
+        settingsWithProvider(),
+        undefined,
+        { provider },
+      );
+      expect(result.blocks[0]).toMatchObject({ type: 'heading', level: 1, text: 'Worker Title' });
+      expect(result.blocks[1]).toMatchObject({ type: 'paragraph' });
+    } finally {
+      (globalThis as { document?: Document }).document = original;
+    }
+  });
+
   it('forwards the AbortSignal to provider.complete', async () => {
     const provider = new StubProvider('# x');
     const controller = new AbortController();

@@ -284,9 +284,13 @@ function readForm(): { ok: true; settings: Parameters<typeof setSettings>[0] } |
     ok: true,
     settings: {
       provider,
+      // Send the literal empty string when a field is cleared so that
+      // `mergeSettings` writes through the removal. Sending `undefined`
+      // would be treated as "no change" and the previously stored key
+      // would persist.
       apiKeys: {
-        openrouter: orKey || undefined,
-        grok: grokKey || undefined,
+        openrouter: orKey,
+        grok: grokKey,
       },
       models: {
         openrouter: orModel,

@@ -79,7 +79,9 @@ The five modes:
 - **No telemetry.** The extension collects no analytics, error reports, or usage metrics.
 - **Never logged.** API keys never appear in `console.*` calls or thrown `Error` messages. Provider clients redact the configured key from upstream error bodies before raising. Unit tests enforce this discipline.
 - **Strict CSP.** Manifest V3 with `script-src 'self'`, `object-src 'self'`, no `eval`, no remote code.
-- **Minimal permissions.** Only `activeTab`, `storage`, `scripting`, `downloads`, plus `<all_urls>` host permission so the user-invoked Export action can read any page they're already viewing.
+- **Minimal permissions.** Each manifest entry gates a single browser API: `activeTab` (read the active tab's URL on user click), `storage` (read/write `chrome.storage.local` for settings), `scripting` (inject the content script into cold tabs), `downloads` (save the generated DOCX). `host_permissions: ['<all_urls>']` lets the content script read the DOM of whichever page the user is already viewing.
+
+> **Memory ceiling.** The base64 download path holds the DOCX bytes, an intermediate binary string, the base64 string, and the resulting `data:` URL in memory at the same time. Peak transient memory is roughly 3-4x the final DOCX size. Documents up to about 25 MB export comfortably; very large multi-image pages may exceed the service worker's budget. See the *Resource Limits* section in [SECURITY.md](./SECURITY.md).
 
 See [SECURITY.md](./SECURITY.md) for the full security policy and reporting process.
 

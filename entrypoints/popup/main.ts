@@ -130,7 +130,8 @@ async function runExport(): Promise<void> {
     const result: ExportResult = await chrome.runtime.sendMessage(request);
     if (!result || result.ok === false) {
       const msg = result && result.ok === false ? result.error : 'Export failed.';
-      setStatus(msg === 'cancelled' ? 'Export cancelled.' : msg, 'error');
+      const friendly = friendlyExportError(msg);
+      setStatus(friendly, 'error');
       return;
     }
     const sizeKb = (result.byteLength / 1024).toFixed(1);
@@ -155,6 +156,14 @@ function requestAbort(): void {
   } catch {
     /* background may already have responded */
   }
+}
+
+function friendlyExportError(error: string): string {
+  if (error === 'cancelled') return 'Export cancelled.';
+  if (error === 'cancelled_after_download') {
+    return 'Cancelled, but the file was already saved.';
+  }
+  return error;
 }
 
 async function init(): Promise<void> {

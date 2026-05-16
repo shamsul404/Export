@@ -124,14 +124,8 @@ function mergeSettings(base: Settings, partial: DeepPartial<Settings>): Settings
   const out: Settings = {
     provider: pickProvider(partial.provider) ?? base.provider,
     apiKeys: {
-      openrouter:
-        partial.apiKeys?.openrouter !== undefined
-          ? toStringOrUndef(partial.apiKeys.openrouter)
-          : base.apiKeys.openrouter,
-      grok:
-        partial.apiKeys?.grok !== undefined
-          ? toStringOrUndef(partial.apiKeys.grok)
-          : base.apiKeys.grok,
+      openrouter: mergeApiKey(partial.apiKeys?.openrouter, base.apiKeys.openrouter),
+      grok: mergeApiKey(partial.apiKeys?.grok, base.apiKeys.grok),
     },
     models: {
       openrouter:
@@ -175,10 +169,20 @@ function pickMode(value: unknown): AIMode | null {
   return (AI_MODES as readonly string[]).includes(value) ? (value as AIMode) : null;
 }
 
-function toStringOrUndef(v: unknown): string | undefined {
-  if (typeof v !== 'string') return undefined;
-  const trimmed = v.trim();
-  return trimmed ? v : undefined;
+/**
+ * Merge an incoming API-key value with the previously stored value.
+ *
+ * The options UI explicitly sends `''` when the user clears a key field, so
+ * an empty (or whitespace-only) string is treated as "remove this key" and
+ * writes `undefined` into the merged result. `undefined` itself means
+ * "leave the existing value untouched", which lets callers update other
+ * settings without touching the keys.
+ */
+function mergeApiKey(incoming: unknown, current: string | undefined): string | undefined {
+  if (incoming === undefined) return current;
+  if (typeof incoming !== 'string') return current;
+  const trimmed = incoming.trim();
+  return trimmed ? incoming : undefined;
 }
 
 function clampInt(value: unknown, fallback: number, min: number, max: number): number {
