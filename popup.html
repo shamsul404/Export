@@ -150,6 +150,58 @@
       font-size: 11px;
       margin-top: 12px;
     }
+
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 6px; }
+
+    .ai-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 0;
+      border-bottom: 1px dashed var(--line);
+    }
+    .ai-row:last-of-type { border-bottom: 0; }
+    .ai-row .name { font-size: 13px; font-weight: 700; }
+    .status-pill { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; }
+    .dot.gray { background: rgba(255,255,255,.32); box-shadow: none; }
+    .dot.yellow { background: var(--yellow); box-shadow: 0 0 0 4px rgba(251,188,4,.15); }
+    .dot.red { background: var(--red); box-shadow: 0 0 0 4px rgba(242,139,130,.15); }
+    .dot.green { background: var(--green); box-shadow: 0 0 0 4px rgba(52,168,83,.15); }
+
+    .seg {
+      display: inline-flex;
+      gap: 0;
+      background: var(--panel-strong);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 3px;
+      width: 100%;
+    }
+    .seg button {
+      flex: 1;
+      background: transparent;
+      border: 0;
+      color: var(--text);
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .seg button[aria-pressed="true"] { background: var(--blue); color: #07111f; }
+
+    .switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .switch input { width: 16px; height: 16px; accent-color: var(--blue); }
+
+    .ai-actions { display: grid; gap: 10px; margin-top: 12px; }
+    .ai-actions .label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
   </style>
 </head>
 <body>
@@ -193,8 +245,43 @@
     This build uses original Web OAuth only and pins a stable development extension ID. If Google shows <strong>redirect_uri_mismatch</strong>, add the exact redirect URI shown above to the same Google Cloud Web Application OAuth client.
   </section>
 
+  <main class="card" aria-label="AI providers">
+    <section class="status-main" style="margin-bottom:8px;">
+      <div>
+        <div class="label">AI providers</div>
+        <div class="status-value" style="font-size:12px;color:var(--muted);font-weight:600;">OpenRouter &amp; Groq</div>
+      </div>
+      <button class="btn secondary" id="openSettingsBtn" style="width:auto;padding:9px 11px;" aria-label="Open settings">Open settings</button>
+    </section>
+
+    <div class="ai-row" data-ai-provider="openrouter">
+      <span class="name">OpenRouter</span>
+      <span class="status-pill"><span class="dot gray" id="aiDotOpenrouter"></span><span id="aiLabelOpenrouter">…</span></span>
+    </div>
+    <div class="ai-row" data-ai-provider="groq">
+      <span class="name">Groq</span>
+      <span class="status-pill"><span class="dot gray" id="aiDotGroq"></span><span id="aiLabelGroq">…</span></span>
+    </div>
+
+    <div class="ai-actions">
+      <div>
+        <span class="label" id="aiFormatLabel">Default export format</span>
+        <div class="seg" role="group" aria-labelledby="aiFormatLabel">
+          <button type="button" id="aiFmtDocx" data-format="docx" aria-pressed="true">DOCX</button>
+          <button type="button" id="aiFmtGdocs" data-format="gdocs" aria-pressed="false">Docs</button>
+          <button type="button" id="aiFmtPng" data-format="png" aria-pressed="false">PNG</button>
+        </div>
+      </div>
+
+      <label class="switch" for="aiCleanupToggle">
+        <input type="checkbox" id="aiCleanupToggle" role="switch" aria-checked="false">
+        AI cleanup before DOCX export
+      </label>
+    </div>
+  </main>
+
   <div class="footer">Drive scope: create files opened by this extension</div>
 
-  <script src="popup.js"></script>
+  <script src="dist/popup.js"></script>
 </body>
 </html>

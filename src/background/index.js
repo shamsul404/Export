@@ -1,5 +1,5 @@
 /**
- * Studio Ultimate Background Worker v5.1.0
+ * Studio Ultimate Background Worker v6.0.0
  *
  * Android Chromium compatibility build with stable development extension ID and rich export formatting.
  *
@@ -16,7 +16,174 @@
  * - cached token with expiry skew
  * - silent re-auth using prompt=none when possible
  * - automatic one-time retry after Drive 401
+ *
+ * v6 additions:
+ * - AI provider abstraction (OpenRouter, Groq) with multi-key + multi-model rotation.
+ * - Settings stored in chrome.storage.local under 'studioAiSettings' (light obfuscation).
+ * - New message actions: ai_settings_get/set/reset, ai_test_provider, ai_chat.
  */
+
+import {
+  getSettings,
+  setSettings,
+  getSettingsForUi,
+  getDecodedKeys,
+} from '../lib/storage.js';
+import { createLogger } from '../lib/logger.js';
+import { OpenRouterProvider } from '../lib/providers/openrouter.js';
+import { GroqProvider } from '../lib/providers/groq.js';
+import { AiRouter, AllProvidersFailedError } from '../lib/providers/router.js';
+import { ProviderError } from '../lib/providers/base.js';
+
+const log = createLogger('background');
+
+/**
+ * Build the settings view that the router consumes: same shape as
+ * getSettings(), but each provider's `keys` array contains plaintext
+ * `value` strings via getDecodedKeys(). Background-internal only.
+ */
+async function getDecodedSettings() {
+  const stored = await getSettings();
+  return {
+    ...stored,
+    providers: {
+      ...stored.providers,
+      openrouter: {
+        ...stored.providers.openrouter,
+        keys: await getDecodedKeys('openrouter'),
+      },
+      groq: {
+        ...stored.providers.groq,
+        keys: await getDecodedKeys('groq'),
+      },
+    },
+  };
+}
+
+const router = new AiRouter({
+  getSettings: getDecodedSettings,
+  providers: {
+    openrouter: new OpenRouterProvider(),
+    groq: new GroqProvider(),
+  },
+  logger: log,
+});
+
+const PING_MESSAGES = [
+  { role: 'user', content: 'reply with the single word: ok' },
+];
+
+async function handleAiSettingsGet(sendResponse) {
+  try {
+    const view = await getSettingsForUi();
+    sendResponse({ success: true, settings: view });
+  } catch (error) {
+    log.error('ai_settings_get failed', error);
+    sendResponse({ success: false, error: error.message || String(error) });
+  }
+}
+
+async function handleAiSettingsSet(patch, sendResponse) {
+  try {
+    await setSettings(patch || {});
+    const view = await getSettingsForUi();
+    sendResponse({ success: true, settings: view });
+  } catch (error) {
+    log.error('ai_settings_set failed', error);
+    sendResponse({ success: false, error: error.message || String(error) });
+  }
+}
+
+async function handleAiSettingsReset(sendResponse) {
+  try {
+    await chrome.storage.local.remove('studioAiSettings');
+    const view = await getSettingsForUi();
+    sendResponse({ success: true, settings: view });
+  } catch (error) {
+    log.error('ai_settings_reset failed', error);
+    sendResponse({ success: false, error: error.message || String(error) });
+  }
+}
+
+async function handleAiTestProvider(request, sendResponse) {
+  const { provider, model, keyId } = request || {};
+  try {
+    if (!provider) throw new Error('provider is required');
+    if (!model) throw new Error('model is required');
+
+    if (keyId) {
+      const keys = await getDecodedKeys(provider);
+      const keyEntry = keys.find((k) => k.id === keyId);
+      if (!keyEntry) throw new Error(`Key not found: ${keyId}`);
+      const started = Date.now();
+      const result = await router.pingProviderWithKey({
+        provider,
+        model,
+        keyEntry,
+        messages: PING_MESSAGES,
+        options: { temperature: 0, maxTokens: 16 },
+      });
+      sendResponse({
+        success: true,
+        latencyMs: result.latencyMs ?? Date.now() - started,
+        content: result.content,
+        usedKeyId: result.keyId,
+      });
+      return;
+    }
+
+    const result = await router.chat(PING_MESSAGES, {
+      provider,
+      model,
+      temperature: 0,
+      maxTokens: 16,
+    });
+    sendResponse({
+      success: true,
+      latencyMs: result.latencyMs,
+      content: result.content,
+      usedKeyId: result.keyId,
+    });
+  } catch (error) {
+    const payload = { success: false, error: error.message || String(error) };
+    if (error instanceof ProviderError) payload.status = error.status;
+    log.error('ai_test_provider failed', { provider, model, error: payload.error });
+    sendResponse(payload);
+  }
+}
+
+async function handleAiChat(request, sendResponse) {
+  try {
+    const { messages, provider, model, system, temperature, maxTokens } = request || {};
+    if (!Array.isArray(messages) || messages.length === 0) {
+      throw new Error('messages must be a non-empty array');
+    }
+    const result = await router.chat(messages, {
+      provider,
+      model,
+      system,
+      temperature,
+      maxTokens,
+    });
+    sendResponse({
+      success: true,
+      content: result.content,
+      provider: result.provider,
+      model: result.model,
+      keyId: result.keyId,
+      usage: result.usage,
+    });
+  } catch (error) {
+    const payload = { success: false, error: error.message || String(error) };
+    if (error instanceof AllProvidersFailedError) {
+      payload.attempts = error.attempts;
+    } else if (error instanceof ProviderError) {
+      payload.status = error.status;
+    }
+    log.error('ai_chat failed', payload);
+    sendResponse(payload);
+  }
+}
 
 const CLIENT_ID = '1072970531114-hnkaodl5dgi4t7lb7gqiqg750do7e3ja.apps.googleusercontent.com';
 const SCOPES = ['https://www.googleapis.com/auth/drive.file', 'https://www.googleapis.com/auth/documents'];
@@ -465,6 +632,31 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         scopes: auth.scopes
       } : null
     }));
+    return true;
+  }
+
+  if (request.action === 'ai_settings_get') {
+    handleAiSettingsGet(sendResponse);
+    return true;
+  }
+
+  if (request.action === 'ai_settings_set') {
+    handleAiSettingsSet(request.patch, sendResponse);
+    return true;
+  }
+
+  if (request.action === 'ai_settings_reset') {
+    handleAiSettingsReset(sendResponse);
+    return true;
+  }
+
+  if (request.action === 'ai_test_provider') {
+    handleAiTestProvider(request, sendResponse);
+    return true;
+  }
+
+  if (request.action === 'ai_chat') {
+    handleAiChat(request, sendResponse);
     return true;
   }
 
