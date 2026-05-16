@@ -1,21 +1,25 @@
 /**
- * Studio Ultimate Background Worker v5.1.0
+ * Studio Ultimate Background Worker v6.0.0
  *
- * Android Chromium compatibility build with stable development extension ID and rich export formatting.
+ * Manifest v3 service worker. Owns Google OAuth, Drive upload, Docs margin
+ * cleanup, and a small export-history log.
  *
- * Important design choice:
- * - This build intentionally DOES NOT use manifest.oauth2 or chrome.identity.getAuthToken().
- * - The user's original extension worked with a Google Cloud "Web application" OAuth client
- *   through chrome.identity.launchWebAuthFlow + implicit response_type=token.
- * - Adding manifest.oauth2 / getAuthToken can make the browser start a native Chrome-extension
- *   OAuth flow with the wrong client type, producing Google's redirect_uri_mismatch page before
- *   the fallback code ever runs.
+ * Highlights
+ *   - Web OAuth via launchWebAuthFlow + implicit response_type=token. We
+ *     intentionally avoid manifest.oauth2 / chrome.identity.getAuthToken so
+ *     existing Web-Application client setups keep working unchanged.
+ *   - Cached access token with skew, plus silent renewal (prompt=none) so the
+ *     popup rarely shows a login page.
+ *   - Drive multipart upload to create native Google Docs from HTML, followed
+ *     by a Docs API margin update for clean print geometry.
+ *   - record_export action lets the content script log local DOCX/MD/HTML
+ *     downloads. The popup reads the same store to show recent exports.
  *
- * Session improvement without breaking the old setup:
- * - no repeated prompt=consent
- * - cached token with expiry skew
- * - silent re-auth using prompt=none when possible
- * - automatic one-time retry after Drive 401
+ * Important design choice (kept verbatim from v5):
+ *   This build does NOT use manifest.oauth2 or chrome.identity.getAuthToken().
+ *   Adding those forces Chrome to prefer a Chrome-Extension OAuth flow, which
+ *   conflicts with the Web-Application OAuth client most users already have
+ *   configured and produces redirect_uri_mismatch.
  */
 
 const CLIENT_ID = '1072970531114-hnkaodl5dgi4t7lb7gqiqg750do7e3ja.apps.googleusercontent.com';
@@ -29,6 +33,8 @@ const DRIVE_UPLOAD_ENDPOINT = 'https://www.googleapis.com/upload/drive/v3/files?
 const DOCS_BATCH_UPDATE_ENDPOINT = (documentId) => `https://docs.googleapis.com/v1/documents/${documentId}:batchUpdate`;
 const DOC_MARGIN_POINTS = { top: 36, right: 36, bottom: 36, left: 50.4 }; // T/B/R = 0.5in, L = 0.7in
 const AUTH_KEY = 'studioUltimateAuth';
+const EXPORT_HISTORY_KEY = 'studioUltimateExportHistory';
+const EXPORT_HISTORY_MAX = 25;
 const TOKEN_EXPIRY_SKEW_MS = 2 * 60 * 1000;
 const DEFAULT_TOKEN_LIFETIME_SECONDS = 3600;
 
@@ -366,6 +372,17 @@ async function handleHtmlDocCreation(htmlContent, sendResponse) {
     }
 
     const docUrl = data.webViewLink || `https://docs.google.com/document/d/${data.id}/edit`;
+
+    try {
+      await recordExport({
+        format: 'gdoc',
+        fileName: data.name || metadata.name,
+        title: data.name || metadata.name,
+        bytes: fullHtml.length,
+        url: docUrl
+      });
+    } catch (_) {}
+
     sendResponse({ success: true, url: docUrl, id: data.id, name: data.name, warning: marginWarning });
   } catch (error) {
     console.error('[Studio Ultimate] Export failed:', error);
@@ -413,6 +430,32 @@ async function signOut(sendResponse) {
     await clearStoredAuth();
     sendResponse({ success: false, error: error.message || 'Local auth cleared, but remote revoke may have failed.' });
   }
+}
+
+async function readExportHistory() {
+  const result = await storageGet([EXPORT_HISTORY_KEY]);
+  const list = result[EXPORT_HISTORY_KEY];
+  return Array.isArray(list) ? list : [];
+}
+
+async function recordExport(entry) {
+  const safeEntry = {
+    format: String(entry?.format || 'unknown'),
+    fileName: String(entry?.fileName || ''),
+    title: String(entry?.title || '').slice(0, 200),
+    bytes: Number.isFinite(entry?.bytes) ? Number(entry.bytes) : 0,
+    url: typeof entry?.url === 'string' ? entry.url : null,
+    at: now()
+  };
+  const history = await readExportHistory();
+  history.unshift(safeEntry);
+  while (history.length > EXPORT_HISTORY_MAX) history.pop();
+  await storageSet({ [EXPORT_HISTORY_KEY]: history });
+  return safeEntry;
+}
+
+async function clearExportHistory() {
+  await storageRemove([EXPORT_HISTORY_KEY]);
 }
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
@@ -465,6 +508,27 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         scopes: auth.scopes
       } : null
     }));
+    return true;
+  }
+
+  if (request.action === 'record_export') {
+    recordExport(request)
+      .then((entry) => sendResponse({ success: true, entry }))
+      .catch((error) => sendResponse({ success: false, error: error.message || String(error) }));
+    return true;
+  }
+
+  if (request.action === 'get_export_history') {
+    readExportHistory()
+      .then((history) => sendResponse({ success: true, history }))
+      .catch((error) => sendResponse({ success: false, error: error.message || String(error), history: [] }));
+    return true;
+  }
+
+  if (request.action === 'clear_export_history') {
+    clearExportHistory()
+      .then(() => sendResponse({ success: true }))
+      .catch((error) => sendResponse({ success: false, error: error.message || String(error) }));
     return true;
   }
 

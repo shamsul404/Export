@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Studio Ultimate",
-  "version": "5.3.0",
-  "description": "Export AI Studio and Gemini responses to Google Docs or PNG with Android Web OAuth compatibility, full Markdown rendering, semantic rich-text formatting, compact spacing, clean backgrounds, corrected margins, and leading whitespace cleanup.",
+  "version": "6.0.0",
+  "description": "Production-grade exporter for AI Studio and Gemini. Google Docs, native .docx (Word), Markdown, standalone HTML, and PNG with semantic formatting, tables, lists, code blocks, hyperlinks, math, and flowcharts.",
   "permissions": [
     "identity",
     "identity.email",
@@ -31,6 +31,8 @@
       ],
       "js": [
         "html2canvas.min.js",
+        "lib/zip.js",
+        "lib/docx.js",
         "content.js"
       ],
       "run_at": "document_idle"

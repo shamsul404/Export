@@ -13,7 +13,10 @@ const els = {
   refreshBtn: document.getElementById('refreshBtn'),
   copyRedirectBtn: document.getElementById('copyRedirectBtn'),
   error: document.getElementById('error'),
-  versionText: document.getElementById('versionText')
+  versionText: document.getElementById('versionText'),
+  historyList: document.getElementById('historyList'),
+  historyRefreshBtn: document.getElementById('historyRefreshBtn'),
+  historyClearBtn: document.getElementById('historyClearBtn')
 };
 
 
@@ -21,7 +24,7 @@ const els = {
   try {
     const manifest = chrome.runtime.getManifest();
     if (els.versionText) {
-      els.versionText.textContent = `v${manifest.version} · stable Android Web OAuth build`;
+      els.versionText.textContent = `v${manifest.version} · multi-format export build`;
     }
   } catch (_) {}
 })();
@@ -34,14 +37,20 @@ const defaultLabels = {
   copyRedirectBtn: 'Copy OAuth redirect URI'
 };
 
-document.addEventListener('DOMContentLoaded', () => checkAuthStatus());
+document.addEventListener('DOMContentLoaded', () => {
+  checkAuthStatus();
+  refreshHistory();
+});
 checkAuthStatus();
+refreshHistory();
 
 els.refreshBtn.addEventListener('click', () => checkAuthStatus());
 els.signInBtn.addEventListener('click', () => runAuthAction('sign_in', els.signInBtn, 'Signing in…'));
 els.reconnectBtn.addEventListener('click', () => runAuthAction('reconnect', els.reconnectBtn, 'Reconnecting…'));
 els.signOutBtn.addEventListener('click', () => runAuthAction('sign_out', els.signOutBtn, 'Signing out…'));
 els.copyRedirectBtn.addEventListener('click', copyRedirectUri);
+els.historyRefreshBtn?.addEventListener('click', () => refreshHistory());
+els.historyClearBtn?.addEventListener('click', () => clearHistory());
 
 async function checkAuthStatus() {
   clearError();
@@ -77,6 +86,7 @@ async function runAuthAction(action, button, loadingLabel) {
   } finally {
     setBusy(button, false);
     setAllButtonsDisabled(false);
+    refreshHistory();
   }
 }
 
@@ -218,4 +228,113 @@ function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
   }[char]));
+}
+
+
+
+// ---------------------------------------------------------------------------
+// Recent exports
+// ---------------------------------------------------------------------------
+
+const FORMAT_LABEL = {
+  gdoc: 'DOC',
+  docx: 'DOCX',
+  md: 'MD',
+  html: 'HTML',
+  png: 'PNG'
+};
+
+const FORMAT_DESC = {
+  gdoc: 'Google Doc',
+  docx: 'Word document',
+  md: 'Markdown',
+  html: 'HTML',
+  png: 'PNG snapshot'
+};
+
+async function refreshHistory() {
+  if (!els.historyList) return;
+  try {
+    const response = await sendMessage({ action: 'get_export_history' });
+    renderHistory(response?.history || []);
+  } catch (_) {
+    renderHistory([]);
+  }
+}
+
+async function clearHistory() {
+  if (!els.historyList) return;
+  els.historyClearBtn.disabled = true;
+  try {
+    await sendMessage({ action: 'clear_export_history' });
+    renderHistory([]);
+  } catch (error) {
+    showError(error.message || 'Could not clear history.');
+  } finally {
+    els.historyClearBtn.disabled = false;
+  }
+}
+
+function renderHistory(entries) {
+  els.historyList.innerHTML = '';
+  if (!entries.length) return;
+
+  for (const entry of entries) {
+    const row = document.createElement('div');
+    row.className = 'history-row';
+
+    const tag = document.createElement('span');
+    const formatKey = FORMAT_LABEL[entry.format] ? entry.format : 'gdoc';
+    tag.className = `history-tag ${formatKey}`;
+    tag.textContent = FORMAT_LABEL[formatKey] || 'EXP';
+    row.appendChild(tag);
+
+    const meta = document.createElement('div');
+    meta.className = 'history-meta';
+
+    const title = document.createElement('div');
+    title.className = 'title';
+    title.textContent = entry.title || entry.fileName || 'Untitled';
+    title.title = title.textContent;
+    meta.appendChild(title);
+
+    const sub = document.createElement('div');
+    sub.className = 'sub';
+    const desc = FORMAT_DESC[formatKey] || 'Export';
+    sub.textContent = `${desc} · ${formatRelativeTime(entry.at)}${entry.bytes ? ` · ${formatBytes(entry.bytes)}` : ''}`;
+    meta.appendChild(sub);
+
+    row.appendChild(meta);
+
+    if (entry.url) {
+      const link = document.createElement('a');
+      link.href = entry.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = 'Open';
+      row.appendChild(link);
+    }
+
+    els.historyList.appendChild(row);
+  }
+}
+
+function formatRelativeTime(timestamp) {
+  if (!timestamp) return 'just now';
+  const diff = Date.now() - Number(timestamp);
+  if (diff < 60000) return 'just now';
+  const minutes = Math.floor(diff / 60000);
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hr ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days} day${days === 1 ? '' : 's'} ago`;
+  return new Date(timestamp).toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 }
