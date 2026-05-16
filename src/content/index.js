@@ -3,6 +3,10 @@
  * Stable menu injection, robust response detection, deep rendered Markdown extraction, production Markdown parser, semantic rich-text preservation, no captured UI backgrounds, safe left-body alignment, compact tables/flowcharts, reliable PNG export.
  */
 
+import { htmlElementToDocModel } from '../lib/dom-to-docmodel.js';
+import { buildDocxBlob, embedImagesIntoDoc } from '../lib/docx-writer.js';
+import { aiCleanup, DEFAULT_SYSTEM_PROMPT } from '../lib/ai-cleanup.js';
+
 const STUDIO_SELECTORS = {
   MENU_CONTENT: '.mat-mdc-menu-content, .mat-menu-content, [role="menu"]',
   MENU_PANEL: '.mat-mdc-menu-panel, .mat-menu-panel, .cdk-overlay-pane',
@@ -41,7 +45,8 @@ let exportInProgress = false;
 
 const ICONS = {
   DOCS: `<svg class="studio-ultimate-keep" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm1 2.5L17.5 7H15V4.5ZM8 12h8v1.7H8V12Zm0 3.2h8v1.7H8v-1.7Zm0-6.4h5v1.7H8V8.8Z"/></svg>`,
-  PNG: `<svg class="studio-ultimate-keep" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2ZM8.5 11.5l2.4 3 3.1-4 4 5.5H6l2.5-4.5ZM8 8.5A1.5 1.5 0 1 1 8 5.5a1.5 1.5 0 0 1 0 3Z"/></svg>`
+  PNG: `<svg class="studio-ultimate-keep" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2ZM8.5 11.5l2.4 3 3.1-4 4 5.5H6l2.5-4.5ZM8 8.5A1.5 1.5 0 1 1 8 5.5a1.5 1.5 0 0 1 0 3Z"/></svg>`,
+  DOCX: `<svg class="studio-ultimate-keep" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm1 2.5L17.5 7H15V4.5ZM7.4 12.6h1.3l.5 3.1.7-3.1h1l.7 3.1.5-3.1h1.3l-1 5.2h-1.4l-.6-2.7-.6 2.7H8.4l-1-5.2Zm7.7 0h1.7l-1.4 2.5 1.5 2.7h-1.7l-.7-1.5-.7 1.5h-1.7l1.5-2.7-1.4-2.5H16l.6 1.4.6-1.4Z"/></svg>`
 };
 
 const menuObserver = new MutationObserver((mutations) => {
@@ -204,12 +209,19 @@ function injectButtons(menuContent, targetElement) {
     await handlePngExport(targetElement);
   });
 
+  const docxBtn = createMenuButton('Export as DOCX', ICONS.DOCX, async () => {
+    const html = prepareHtmlForDocs(targetElement);
+    await handleDocxExport(html, targetElement);
+  });
+
   if (insertionPoint?.parentNode) {
     insertionPoint.parentNode.insertBefore(docsBtn, insertionPoint);
     insertionPoint.parentNode.insertBefore(pngBtn, insertionPoint);
+    insertionPoint.parentNode.insertBefore(docxBtn, insertionPoint);
   } else {
     menuContent.appendChild(docsBtn);
     menuContent.appendChild(pngBtn);
+    menuContent.appendChild(docxBtn);
   }
 }
 
@@ -1410,6 +1422,141 @@ function sendRuntimeMessage(message) {
       resolve(response);
     });
   });
+}
+
+function generateTitleFromHtml(html) {
+  let text = String(html || '')
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
+  text = text.slice(0, 72).replace(/[\\/:*?"<>|#{}%~&]/g, '').trim();
+  const date = new Date().toISOString().slice(0, 10);
+  return text ? `${text} - ${date}` : `Studio Ultimate Export - ${date}`;
+}
+
+function parseHtmlIntoElement(htmlContent) {
+  // Re-parse the prepared HTML into a real Element so the DOM walker has a
+  // node tree to inspect. We strip the surrounding <html><body> shell and
+  // walk only the body's children.
+  const tpl = document.createElement('template');
+  const bodyMatch = String(htmlContent || '').match(/<body[^>]*>([\s\S]*)<\/body>/i);
+  tpl.innerHTML = bodyMatch ? bodyMatch[1] : String(htmlContent || '');
+  const root = document.createElement('div');
+  root.appendChild(tpl.content.cloneNode(true));
+  return root;
+}
+
+function aiSendChat(messages, opts = {}) {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage(
+      {
+        action: 'ai_chat',
+        messages,
+        temperature: opts.temperature,
+        maxTokens: opts.maxTokens,
+      },
+      (response) => {
+        if (chrome.runtime.lastError) {
+          reject(new Error(chrome.runtime.lastError.message));
+          return;
+        }
+        if (!response || response.success === false) {
+          reject(new Error(response?.error || 'ai_chat failed'));
+          return;
+        }
+        resolve(response);
+      },
+    );
+  });
+}
+
+function downloadDocxBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+async function handleDocxExport(htmlContent, sourceElement) {
+  if (exportInProgress) return showNotification({ message: 'Another export is already running.', type: 'info' });
+  if (!htmlContent || htmlContent.length < 10) {
+    return showNotification({ message: 'No response content found.', type: 'error' });
+  }
+
+  exportInProgress = true;
+  const originalCursor = document.body.style.cursor;
+  document.body.style.cursor = 'wait';
+  showNotification({ message: 'Building DOCX…', type: 'loading', persistent: true });
+
+  try {
+    const parsedRoot = parseHtmlIntoElement(htmlContent);
+    let doc = htmlElementToDocModel(parsedRoot);
+
+    let settings = null;
+    try {
+      const settingsResp = await sendRuntimeMessage({ action: 'ai_settings_get' });
+      if (settingsResp?.success && settingsResp.settings) settings = settingsResp.settings;
+    } catch (_) {
+      // Non-fatal: continue without AI cleanup.
+    }
+
+    const aiEligible = isAiCleanupEligible(settings);
+    if (aiEligible) {
+      showNotification({ message: 'Cleaning with AI…', type: 'loading', persistent: true });
+      try {
+        const result = await aiCleanup({
+          doc,
+          sendChat: aiSendChat,
+          settings,
+        });
+        doc = result.doc || doc;
+        if (result.warning) {
+          console.warn('[Studio Ultimate] AI cleanup skipped:', result.warning);
+        }
+      } catch (cleanupErr) {
+        console.warn('[Studio Ultimate] AI cleanup threw:', cleanupErr);
+      }
+    }
+
+    showNotification({ message: 'Saving…', type: 'loading', persistent: true });
+    try {
+      await embedImagesIntoDoc(doc);
+    } catch (imgErr) {
+      console.warn('[Studio Ultimate] image embed failed:', imgErr);
+    }
+
+    const title = generateTitleFromHtml(htmlContent);
+    const blob = await buildDocxBlob(doc, { title });
+    const filename = `${title.replace(/[^A-Za-z0-9 _.\-]+/g, '').slice(0, 100) || 'Studio_Ultimate_Export'}.docx`;
+    downloadDocxBlob(blob, filename);
+    showNotification({ message: 'DOCX downloaded', type: 'success' });
+  } catch (error) {
+    console.error('[Studio Ultimate] DOCX export failed:', error);
+    showNotification({ message: error.message || 'DOCX export failed.', type: 'error' });
+  } finally {
+    exportInProgress = false;
+    document.body.style.cursor = originalCursor;
+  }
+}
+
+function isAiCleanupEligible(settings) {
+  if (!settings || !settings.postProcess?.enabled) return false;
+  const provider = settings.defaultProvider || 'openrouter';
+  const providerCfg = settings.providers?.[provider];
+  if (!providerCfg) return false;
+  const hasModel = Array.isArray(providerCfg.models) && providerCfg.models.length > 0;
+  const hasKey = Boolean(settings.hasAnyKey?.[provider]);
+  return hasModel && hasKey;
 }
 
 async function handlePngExport(element) {
